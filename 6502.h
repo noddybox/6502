@@ -118,14 +118,12 @@ typedef enum
 */
 typedef enum
 {
-    eC6502_Carry		=0x01,
-    eC6502_Neg		=0x02,
-    eC6502_PV		=0x04,
-    eC6502_Hidden3	=0x08,
-    eC6502_HalfCarry	=0x10,
-    eC6502_Hidden5	=0x20,
-    eC6502_Zero		=0x40,
-    eC6502_Sign		=0x80
+    e6502_Carry                 = 0x01,
+    e6502_Zero                  = 0x02,
+    e6502_InterruptDisable      = 0x04,
+    e6502_Decimal               = 0x08,
+    e6502_Overflow              = 0x40,
+    e6502_Negative              = 0x80
 } C6502FlagRegister;
 
 

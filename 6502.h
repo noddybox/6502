@@ -2,7 +2,7 @@
 
     6502 - 6502 emulation
 
-    Copyright (C) 2025  Ian Cowburn <ianc@noddybox.co.uk>
+    Copyright (C) 2027  Ian Cowburn <deathstation9000@gmail.com>
 
     This program is free software; you can redistribute it and/or modify
     it under the terms of the GNU General Public License as published by
@@ -19,12 +19,12 @@
 
     -------------------------------------------------------------------------
 
+    6502 definitions
+
 */
 
 #ifndef C6502_H
 #define C6502_H
-
-#include <stdio.h>
 
 /* ---------------------------------------- TYPES
 */
@@ -34,26 +34,32 @@
 typedef unsigned long C6502Val;
 
 
-/* 8-bit type.  The emulation will exit with code 2 if this isn't 8 bits.
+/* 8-bit type.  The emulation will exit via the exit routine if this isn't
+   8 bits.
 */
 typedef unsigned char C6502Byte;
 
 
-/* 8-bit signed type.  The emulation will exit with code 2 if this isn't 8 bits.
-   We assume this is 2's complemnt.
+/* 8-bit signed type.  The emulation will exit via the exit routine is this
+   isn't 8-bits.  We assume this is 2's complement.
 */
 typedef signed char C6502Relative;
 
 
-/* 16-bit type.  The emulation will exit with code 2 if this isn't 16 bits.
+/* 16-bit type.  The emulation will exit via the exit routine if this isn't
+   16 bits.
 */
 typedef unsigned short C6502Word;
 
 
 /* The processor
 */
-struct C6502Private;
+struct C6502;
+typedef struct C6502 C6502;
 
+
+/* The processor state
+*/
 typedef struct
 {
     C6502Word		PC;
@@ -64,8 +70,8 @@ typedef struct
     C6502Byte		SP;
     C6502Byte		SR;
 
-    struct C6502Private	*priv;
-} C6502;
+    C6502Val		cycles;
+} C6502State;
 
 
 /* Interfaces used to handle memory
@@ -75,6 +81,12 @@ typedef	void	        (*C6502WriteMemory)(C6502 *cpu,
                                             C6502Word address,
                                             C6502Byte value);
 
+
+
+/* Exit routine.  Called if the emulation doesn't like the size of data
+   types.  Should display the passed message if possible.
+*/
+typedef void	(*C6502Exit)(const char *message);
 
 
 /* Callback.  Callback should return TRUE for processing to continue.
@@ -142,80 +154,86 @@ typedef struct
 
 /* Initialises the processor.  
 */
-C6502	*C6502Init(C6502ReadMemory read_memory,
-		   C6502WriteMemory write_memory,
-		   C6502ReadMemory read_for_disassem);
+C6502		*C6502Init(C6502ReadMemory read_memory,
+			   C6502WriteMemory write_memory,
+			   C6502ReadMemory read_for_disassem,
+			   C6502Exit exit_routine);
 
 
 /* Resets the processor.
 */
-void	C6502Reset(C6502 *cpu);
+void		C6502Reset(C6502 *cpu);
 
 
 /* Lodge a callback to be invoked after special events.  Returns FALSE
    if the callback couldn't be lodged (there is a max of 10 callbacks per
    reason).
 */
-int	C6502LodgeCallback(C6502 *cpu,
-			   C6502CallbackReason reason,
-			   C6502Callback callback);
+int		C6502LodgeCallback(C6502 *cpu,
+				   C6502CallbackReason reason,
+				   C6502Callback callback);
 
 
 /* Remove a callback.  Does nothing if reason was not lodged with
    C6502LodgeCallback()
 */
-void	C6502RemoveCallback(C6502 *cpu,
-			    C6502CallbackReason reason,
-			    C6502Callback callback);
+void		C6502RemoveCallback(C6502 *cpu,
+				    C6502CallbackReason reason,
+				    C6502Callback callback);
 
 
 /* Cause an interrupt before the next opcode.
 */
-void	C6502Interrupt(C6502 *cpu);
+void		C6502Interrupt(C6502 *cpu);
 
 
 /* Cause an NMI
 */
-void	C6502NMI(C6502 *cpu);
+void		C6502NMI(C6502 *cpu);
 
 
 /* Execute a single instruction.  Returns FALSE if any callback returned
    FALSE.
 */
-int	C6502SingleStep(C6502 *cpu);
+int		C6502SingleStep(C6502 *cpu);
 
 
 /* Executes until a callback returns FALSE (never returns otherwise)
 */
-void	C6502Exec(C6502 *cpu);
+void		C6502Exec(C6502 *cpu);
 
 
-/* Manipulate the cylce count of the C6502
+/* Manipulate the program counter of the 6502
 */
-C6502Val C6502Cycles(C6502 *cpu);
-void	C6502ResetCycles(C6502 *cpu, C6502Val cycles);
+C6502Word	C6502PC(C6502 *cpu);
+void		C6502SetPC(C6502 *cpu, C6502Word pc);
+
+/* Manipulate the cycle count of the 6502
+*/
+C6502Val	C6502Cycles(C6502 *cpu);
+void		C6502ResetCycles(C6502 *cpu, C6502Val cycles);
 
 /* Timers that count in cycle counts
 */
-C6502Val C6502GetTimer(C6502 *cpu, C6502Timer timer);
-void    C6502SetTimer(C6502 *cpu, C6502Timer timer, C6502Val cycles);
+C6502Val	C6502GetTimer(C6502 *cpu, C6502Timer timer);
+void		C6502SetTimer(C6502 *cpu, C6502Timer timer, C6502Val cycles);
 
 
 /* Set address to label mappings for the disassembler
 */
-void	C6502SetLabels(C6502 *cpu, C6502Label labels[]);
+void		C6502SetLabels(C6502 *cpu, C6502Label labels[]);
 
 
 /* Simple disassembly of memory accessed through read_for_disassem.
    addr is updated on exit with the next opcode to disassemble.
+   The return is internal static storage for each CPU instance and overwritten
+   on a subsequent call.
 */
-const char *C6502Disassemble(C6502 *cpu, C6502Word *addr);
+const char	*C6502Disassemble(C6502 *cpu, C6502Word *addr);
 
-/* Allows the CPU state to be saved/loaded from a stream
+/* Get and set the state of the processor.
 */
-void	C6502SaveSnapshot(C6502 *cpu, FILE *fp);
-void	C6502LoadSnapshot(C6502 *cpu, FILE *fp);
+void		C6502GetState(C6502 *cpu, C6502State *state);
+void		C6502SetState(C6502 *cpu, const C6502State *state);
 
 #endif
-
-/* END OF FILE */

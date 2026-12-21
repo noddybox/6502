@@ -61,6 +61,8 @@ static C6502Label	*label=NULL;
 
 static FILE		*log=NULL;
 
+static int		test_mode = FALSE;
+
 
 /* ---------------------------------------- PROTOS
 */
@@ -210,13 +212,12 @@ static const char *FlagString(C6502Byte flag)
 static void DisplayState(void)
 {
     C6502State state;
-    C6502Word pc;
 
-    pc = state.PC;
+    C6502GetState(cpu, &state);
 
-    Log("A=%2.2x  SR=%s", state.A,FlagString(state.SR));
-    Log("X=%2.2x  Y=%2.2x",state.X, state.Y);
-    Log("%s\n",Disassemble(&pc));
+    Log("A=%2.2x  SR=%s ", state.A, FlagString(state.SR));
+    Log("X=%2.2x  Y=%2.2x\n",state.X, state.Y);
+    Log("%s\n",Disassemble(&state.PC));
 }
 
 
@@ -341,6 +342,7 @@ static void DoHelp(int no, const char *arg[])
     Log("I T-state      - Raise an interrupt every T-state\n");
     Log("N              - Raise an NMI\n");
     Log("T              - Toggle memory tracing\n");
+    Log("R              - Toggle test mode for running tests from test.dat\n");
     Log("q              - quit\n");
 }
 
@@ -816,6 +818,13 @@ static void DoMemTrace(int no, const char *arg[])
 }
 
 
+static void DoTestMode(int no, const char *arg[])
+{
+    test_mode = !test_mode;
+    Log("test.dat callback mode: %s\n", test_mode ? "ON":"OFF");
+}
+
+
 static void DoQuit(int no, const char *arg[])
 {
     quit=TRUE;
@@ -851,6 +860,7 @@ static void Run(char *cmd)
 		{"I",	FALSE,	DoIntRaise},
 		{"N",	FALSE,	DoNMIRaise},
 		{"T",	FALSE,	DoMemTrace},
+		{"R",	FALSE,  DoTestMode},
 		{"q",	FALSE,	DoQuit},
 		{NULL,	FALSE,	NULL}
 	    };
@@ -940,6 +950,49 @@ static int IntCheck(C6502 *cpu, C6502Val v)
 	Log("Interrupt raised\n");
     	C6502Interrupt(cpu);
 	C6502ResetCycles(cpu,v-int_raise);
+    }
+
+    if (test_mode)
+    {
+	C6502State state;
+
+	C6502GetState(cpu, &state);
+
+    	if (state.PC == 0x200b)
+	{
+	    C6502Word addr;
+
+	    addr = (C6502Word)state.Y << 8 | state.X;
+
+	    while(memory[addr])
+	    {
+		Log("%c", memory[addr++]);
+	    }
+
+	    Log(": ");
+
+	    state.SR |= e6502_Carry;
+	}
+    	else if (state.PC == 0x2013)
+	{
+	    Log("FAILED\n");
+	    state.SR |= e6502_Carry;
+	}
+    	else if (state.PC == 0x201b)
+	{
+	    Log("PASSED\n");
+	}
+	else if (state.PC == 0x202b)
+	{
+	    Log("Tests finished\n");
+	    stop = TRUE;
+	}
+    	else if (state.PC == 0x2033)
+	{
+	    putchar(state.A);
+	}
+
+	C6502SetState(cpu, &state);
     }
 
     return TRUE;

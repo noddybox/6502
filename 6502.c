@@ -643,9 +643,23 @@ const char *C6502Disassemble(C6502 *cpu, C6502Word *pc)
 
 void C6502GetState(C6502 *cpu, C6502State *state)
 {
+    state->PC = cpu->PC;
+    state->A = cpu->A;
+    state->X = cpu->X;
+    state->Y = cpu->Y;
+    state->SP = cpu->SP;
+    state->SR = cpu->SR;
+    state->cycles = cpu->cycles;
 }
 
 
 void C6502SetState(C6502 *cpu, const C6502State *state)
 {
+    cpu->PC = state->PC;
+    cpu->A = state->A;
+    cpu->X = state->X;
+    cpu->Y = state->Y;
+    cpu->SP = state->SP;
+    cpu->SR = state->SR;
+    cpu->cycles = state->cycles;
 }

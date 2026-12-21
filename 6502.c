@@ -371,13 +371,455 @@ static DisassemblyOpcode disassembly_opcode[256] =
 };
 
 
+static C6502Byte	zs_table[256];
+
+
+/* ---------------------------------------- OPCODE MACROS
+*/
+#define HIBYTE(w)	((w)>>8)
+#define LOBYTE(w)	((w)&0xff)
+
+#define SET(v,b)	(v) |= (b)
+#define CLR(v,b)	(v) &= ~(b)
+
+#define DPAGE(a,b)	(((a) & 0xff00) != ((b) & 0xff00))
+
+#define TSTATE(cpu,c)	cpu->cycles += c
+
+#define SET_Z(cpu, val)	do						\
+			{						\
+			    if (val)					\
+			    {						\
+			    	CLR(cpu->SR, e6502_Zero);		\
+			    }						\
+			    else					\
+			    {						\
+			    	SET(cpu->SR, e6502_Zero);		\
+			    }						\
+			} while(0)
+
+#define SET_S(cpu, val)	do						\
+			{						\
+			    if ((val) & 0x80)				\
+			    {						\
+			    	CLR(cpu->SR, e6502_Negative);		\
+			    }						\
+			    else					\
+			    {						\
+			    	SET(cpu->SR, e6502_Negative);		\
+			    }						\
+			} while(0)
+
+#define SET_V(cpu, con)	do						\
+			{						\
+			    if (con)					\
+			    {						\
+			    	CLR(cpu->SR, e6502_Overflow);		\
+			    }						\
+			    else					\
+			    {						\
+			    	SET(cpu->SR, e6502_Overflow);		\
+			    }						\
+			} while(0)
+
+#define SET_C(cpu, con)	do						\
+			{						\
+			    if (con)					\
+			    {						\
+			    	SET(cpu->SR, e6502_Carry);		\
+			    }						\
+			    else					\
+			    {						\
+			    	CLR(cpu->SR, e6502_Carry);		\
+			    }						\
+			} while(0)
+
+#define SETSZ(cpu, val)	cpu->SR = cpu->SR & ~(e6502_Zero|e6502_Negative) \
+					| zs_table[val]
+
+
+#define ADCMACRO(cpu,val)						\
+    do									\
+    {									\
+	C6502Word w;							\
+									\
+	w=(C6502Word)cpu->A+(C6502Word)val+CARRY(cpu);			\
+									\
+	/* Check decimal mode						\
+	*/								\
+	if (cpu->SR & e6502_Decimal)					\
+	{								\
+	    if (((cpu->A&0xf)+(val&0xf)+CARRY(cpu))>9)			\
+		w+=6;							\
+									\
+	    SET_S(w);							\
+	    SET_V(!((cpu->A^val)&0x80)&&((cpu->A^w)&0x80));		\
+									\
+	    if (w>0x90)							\
+		w+=96;							\
+	    SET_C((w&0xff0)>0xf0);					\
+	}								\
+	else								\
+	{								\
+	    SETSZ(w&0xff);						\
+	    SET_V(!((cpu->A^val)&0x80)&&((cpu->A^w)&0x80));		\
+	    SET_C(w&0x100);						\
+	}								\
+									\
+	cpu->A=(C6502Byte)w;						\
+    } while(0)
+
+
+#define ANDMACRO(cpu,val)						\
+    do									\
+    {									\
+	cpu->A&=val;							\
+	SETSZ(cpu->A);							\
+    } while(0)
+
+
+#define ASLMACRO(cpu,val)						\
+    do									\
+    {									\
+	SET_C(val&0x80);						\
+	val=(val<<1)&0xff;						\
+	SETSZ(val);							\
+    } while(0)
+
+
+#define BITMACRO(cpu,val)						\
+    do									\
+    {									\
+	SET_S(val);							\
+	SET_V(val&0x40);						\
+	SET_Z(cpu->A&val);						\
+    } while(0)
+
+
+#define CMPMACRO(cpu,val)						\
+    do									\
+    {									\
+	C6502Word w;							\
+	w=((C6502Word)m6510->A)-((C6502Word)val);			\
+	SET_C(w<0x0100);						\
+	SETSZ(w&0xff);							\
+    } while(0)
+
+
+#define CPXMACRO(cpu,val)						\
+    do									\
+    {									\
+	C6502Word w;							\
+	w=((C6502Word)m6510->X)-((C6502Word)val);			\
+	SET_C(w<0x100);							\
+	SETSZ(w&0xff);							\
+    } while(0)
+
+
+#define CPYMACRO(cpu,val)						\
+    do									\
+    {									\
+	C6502Word w;							\
+	w=((C6502Word)m6510->Y)-((C6502Word)val);			\
+	SET_C(w<0x100);							\
+	SETSZ(w&0xff);							\
+    } while(0)
+
+
+#define DECMACRO(cpu,val)						\
+    do									\
+    {									\
+	val--;								\
+	SETSZ(val);							\
+    } while(0)
+
+
+#define EORMACRO(cpu,val)						\
+    do									\
+    {									\
+	cpu->A^=val;							\
+	SETSZ(cpu->A);							\
+    } while(0)
+
+
+#define INCMACRO(cpu,val)						\
+    do									\
+    {									\
+	val++;								\
+	SETSZ(val);							\
+    } while(0)
+
+
+#define LDAMACRO(cpu,val)						\
+    do									\
+    {									\
+	cpu->A=val;							\
+	SETSZ(cpu->A);							\
+    } while(0)
+
+
+#define LDXMACRO(cpu,val)						\
+    do									\
+    {									\
+	cpu->X=val;							\
+	SETSZ(cpu->X);							\
+    } while(0)
+
+
+#define LDYMACRO(cpu,val)						\
+    do									\
+    {									\
+	cpu->Y=val;							\
+	SETSZ(cpu->Y);							\
+    } while(0)
+
+
+#define LSRMACRO(cpu,val)						\
+    do									\
+    {									\
+	SET_C(val&0x01);						\
+	val=(val>>1);							\
+	SETSZ(val);							\
+    } while(0)
+
+
+#define ORAMACRO(cpu,val)						\
+    do									\
+    {									\
+	cpu->A|=val;							\
+	SETSZ(cpu->A);							\
+    } while(0)
+
+
+#define ROLMACRO(cpu,val)						\
+    do									\
+    {									\
+	C6502Byte nc;							\
+	nc=(val&0x80);							\
+	val=(val<<1)|CARRY(cpu);					\
+	SETSZ(val);							\
+	SET_C(nc);							\
+    } while(0)
+
+
+#define RORMACRO(cpu,val)						\
+    do									\
+    {									\
+	C6502Byte nc;							\
+	nc=(val&0x01);							\
+	val=(val>>1)|(CARRY(m6510) ? 0x80 : 0x00);			\
+	SETSZ(val);							\
+	SET_C(nc);							\
+    } while(0)
+
+
+#define SBCMACRO(cpu,val)						\
+    do									\
+    {									\
+	C6502Word w;							\
+									\
+	w=(C6502Word)cpu->A-(C6502Word)val-(CARRY(cpu)^1);		\
+									\
+	SETSZ(w&0xff);							\
+	SET_V(!((cpu->A^w)&0x80)&&((cpu->A^val)&0x80));			\
+									\
+	if (cpu->SR & e6502_Decimal)					\
+	{								\
+	    if (((cpu->A&0x0f)-(CARRY(cpu)^1))<(val&0x0f))		\
+		w-=6;							\
+									\
+	    if (w>0x99)							\
+		w-=0x60;						\
+	}								\
+									\
+	SET_C(w<0x100);							\
+									\
+	cpu->A=(C6502Byte)w;						\
+    } while(0)
+
+
+#define BRAMACRO(cpu,cond)						\
+    do									\
+    {									\
+	C6502Relative r;						\
+	C6502Word addr;							\
+									\
+	r=(C6502Relative)cpu->mread(cpu, cpu->PC++);			\
+									\
+	if ((cond))							\
+	{								\
+	    addr=cpu->PC+r;						\
+	    if (DPAGE(cpu->PC,addr))					\
+		TSTATE(cpu,4);						\
+	    else							\
+		TSTATE(cpu,3);						\
+	    cpu->PC=addr;						\
+	}								\
+	else								\
+	{								\
+	    TSTATE(cpu,2);						\
+	}								\
+    } while(0)
+
+
+/* UNDOCUMENTED COMMANDS
+*/
+
+#define ANCMACRO(cpu,val)						\
+    do									\
+    {									\
+	cpu->A&=val;							\
+	SETSZ(cpu->A);							\
+	SET_C(cpu->A&0x80);						\
+    } while(0)
+
+
+#define ARRMACRO(cpu,val)						\
+    do									\
+    {									\
+	C6502Word t1,t2;						\
+									\
+	t1=cpu->A&val;							\
+									\
+	if (cpu->SR & e6502_Decimal)					\
+	{								\
+	    t2=t1|(CARRY(cpu)<<8);					\
+	    t2>>=1;							\
+									\
+	    SET_S(CARRY(cpu));						\
+	    SET_Z(!t2);							\
+	    SET_V((t2^t1)&0x40);					\
+									\
+	    if (((t1&0xf)+(t1&0x1))>0x5)				\
+		t2=(t2&0xf0)|((t2+0x6)&0xf);				\
+									\
+	    if (((t1&0xf0)+(t1&0x10))>0x50)				\
+	    {								\
+		t2=(t2&0x0f)|((t2+0x60)&0xf0);				\
+		SET_C(1);						\
+	    }								\
+	    else							\
+		SET_C(0);						\
+									\
+	    m6510->A=t2;						\
+	}								\
+	else								\
+	{								\
+	    t1=t1|(CARRY(m6510)<<8);					\
+	    t1>>=1;							\
+									\
+	    SET_S(t1);							\
+	    SET_Z(t1);							\
+	    SET_C(t1&0x40);						\
+	    SET_V((t1&0x40)^((t1&0x20)<<1));				\
+									\
+	    m6510->A=t1;						\
+	}								\
+    } while(0)
+
+
+#define ASRMACRO(cpu,val)						\
+    do									\
+    {									\
+	C6502Byte b;							\
+									\
+	b=cpu->A&val;							\
+	SETSZ(cpu->A);							\
+	SET_C(b&0x01);							\
+	cpu->A=b>>1;							\
+    } while(0)
+
+
+#define DCPMACRO(cpu,val)						\
+    do									\
+    {									\
+	val--;								\
+	SETSZ((cpu->A-val));						\
+	SET_C(cpu->A>=val);						\
+    } while(0)
+
+
+#define ISBMACRO(cpu,val)						\
+    do									\
+    {									\
+	val++;								\
+	_SBC(cpu,val);							\
+    } while(0)
+
+
+#define LASMACRO(cpu,val)						\
+    do									\
+    {									\
+	cpu->Acpum6510->X=cpu->S=(cpu->SP&val);				\
+	SETSZ(cpu->A);							\
+    } while(0)
+
+
+#define LAXMACRO(cpu,val)						\
+    do									\
+    {									\
+	cpu->A=cpu->X=val;						\
+	SETSZ(cpu->A);							\
+    } while(0)
+
+
+#define RLAMACRO(cpu,val)						\
+    do									\
+    {									\
+	C6502Byte nc;							\
+									\
+	nc=(val&0x80);							\
+	val=(val<<1)|CARRY(cpu);					\
+	cpu->A&=val;							\
+	SET_C(nc);							\
+	SETSZ(cpu->A);							\
+    } while(0)
+
+
+#define RRAMACRO(cpu,val)						\
+    do									\
+    {									\
+	C6502Byte nc;							\
+									\
+	nc=(val&0x01);							\
+	val=(val>>1)|(CARRY(m6510)<<7);					\
+	cpu->A&=val;							\
+	SET_C(nc);							\
+	ADCMACRO(cpu,val);						\
+    } while(0)
+
+
+#define SAXMACRO(cpu,val)						\
+    val=cpu->A&cpu->X							\
+
+
+#define SHAMACRO(cpu,val)						\
+    val=cpu->A&cpu->X&((val+cpu->Y)>>8+1);				\
+
+
+#define SLOMACRO(cpu,val)						\
+    do									\
+    {									\
+	SET_C(val&0x80);						\
+	val<<=1;							\
+	cpu->A|=val;							\
+	SETSZ(cpu->A);							\
+    } while(0)
+
+
+#define SREMACRO(cpu,val)						\
+    do									\
+    {									\
+	SET_C(val&0x01);						\
+	val>>=1;							\
+	cpu->A^=val;							\
+	SETSZ(cpu->A);							\
+    } while(0)
+
+
+
 /* ---------------------------------------- OPCODE FUNCTIONS
 */
-
-
-/* ---------------------------------------- DISASSEMBLY FUNCTIONS
-*/
-
 
 
 /* ---------------------------------------- FUNCTION TABLES
@@ -408,7 +850,21 @@ static void InitTables(C6502Exit exit_routine)
     	exit_routine("CPU expects word to be 16-bits");
     }
 
-    /* TODO */
+    for(int f = 0; f < 256; f++)
+    {
+	if (f == 0)
+	{
+	    zs_table[f] = e6502_Zero;
+	}
+	else if (f&0x80)
+	{
+	    zs_table[f] = e6502_Negative;
+	}
+	else
+	{
+	    zs_table[f] = 0;
+	}
+    }
 }
 
 static void C6502_CheckInterrupt(C6502 *cpu)

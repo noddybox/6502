@@ -22,13 +22,16 @@
 #
 
 emma: 6502.o emma.o expr.o
-	$(CC) -o emma 6502.o emma.o expr.o
+	$(CC) -g -o emma 6502.o emma.o expr.o
 
 6502.o: 6502.c 6502.h
-	$(CC) -c 6502.c
+	$(CC) -g -c 6502.c
 
 emma.o: emma.c 6502.h expr.h
-	$(CC) -c emma.c
+	$(CC) -g -c emma.c
 
 expr.o: expr.c expr.h
-	$(CC) -c expr.c
+	$(CC) -g -c expr.c
+
+clean:
+	rm -f emma core *.o

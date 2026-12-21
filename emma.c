@@ -216,7 +216,6 @@ static void DisplayState(void)
 
     Log("A=%2.2x  SR=%s", state.A,FlagString(state.SR));
     Log("X=%2.2x  Y=%2.2x",state.X, state.Y);
-    Log("%4.4x: ",pc);
     Log("%s\n",Disassemble(&pc));
 }
 
@@ -523,7 +522,7 @@ static void DoDis(int no, const char *arg[])
 	if ((l=GetLabel(cpu,orig)))
 	    Log("*** %s ***\n",l);
 
-	Log("%4.4x: %s\n",orig,Disassemble(&addr));
+	Log("%s\n",Disassemble(&addr));
 	prev=len;
 	len-=(addr-orig);
     }

@@ -57,8 +57,8 @@ typedef struct C6502
     C6502Byte		A;
     C6502Byte		X;
     C6502Byte		Y;
-    C6502Byte		SP;
-    C6502Byte		SR;
+    C6502Byte		P;
+    C6502Byte		S;
 
     C6502Val		cycles;
     C6502Val		timer[e6502_NO_TIMERS];
@@ -92,7 +92,7 @@ typedef struct
 } DisassemblyOpcode;
 
 
-typedef	void		(*OpcodeFunc)(C6502 *cpu, C6502Byte opcode);
+typedef	void		(*OpcodeFunc)(C6502 *cpu);
 
 
 static DisassemblyOpcode disassembly_opcode[256] =
@@ -376,6 +376,10 @@ static C6502Byte	zs_table[256];
 
 /* ---------------------------------------- OPCODE MACROS
 */
+#define IRQVEC		0xfffe
+#define NMIVEC		0xfffa
+#define RESETVEC	0xfffc
+
 #define HIBYTE(w)	((w)>>8)
 #define LOBYTE(w)	((w)&0xff)
 
@@ -390,11 +394,11 @@ static C6502Byte	zs_table[256];
 			{						\
 			    if (val)					\
 			    {						\
-			    	CLR(cpu->SR, e6502_Zero);		\
+			    	CLR(cpu->P, e6502_Zero);		\
 			    }						\
 			    else					\
 			    {						\
-			    	SET(cpu->SR, e6502_Zero);		\
+			    	SET(cpu->P, e6502_Zero);		\
 			    }						\
 			} while(0)
 
@@ -402,11 +406,11 @@ static C6502Byte	zs_table[256];
 			{						\
 			    if ((val) & 0x80)				\
 			    {						\
-			    	CLR(cpu->SR, e6502_Negative);		\
+			    	CLR(cpu->P, e6502_Negative);		\
 			    }						\
 			    else					\
 			    {						\
-			    	SET(cpu->SR, e6502_Negative);		\
+			    	SET(cpu->P, e6502_Negative);		\
 			    }						\
 			} while(0)
 
@@ -414,11 +418,11 @@ static C6502Byte	zs_table[256];
 			{						\
 			    if (con)					\
 			    {						\
-			    	CLR(cpu->SR, e6502_Overflow);		\
+			    	CLR(cpu->P, e6502_Overflow);		\
 			    }						\
 			    else					\
 			    {						\
-			    	SET(cpu->SR, e6502_Overflow);		\
+			    	SET(cpu->P, e6502_Overflow);		\
 			    }						\
 			} while(0)
 
@@ -426,47 +430,83 @@ static C6502Byte	zs_table[256];
 			{						\
 			    if (con)					\
 			    {						\
-			    	SET(cpu->SR, e6502_Carry);		\
+			    	SET(cpu->P, e6502_Carry);		\
 			    }						\
 			    else					\
 			    {						\
-			    	CLR(cpu->SR, e6502_Carry);		\
+			    	CLR(cpu->P, e6502_Carry);		\
 			    }						\
 			} while(0)
 
-#define SETSZ(cpu, val)	cpu->SR = cpu->SR & ~(e6502_Zero|e6502_Negative) \
-					| zs_table[val]
+#define SETSZ(cpu, val)							\
+    cpu->P = cpu->P & ~(e6502_Zero|e6502_Negative) | zs_table[val]
+
+
+#define PUSH(cpu, val)							\
+    cpu->mwrite(cpu, 0x100 + cpu->S--, val)				\
+
+
+#define POP(cpu)							\
+    cpu->mread(cpu, 0x100 + ++cpu->S)					\
+
+
+#define FETCHB(cpu)							\
+    cpu->mread(cpu, cpu->PC++)
+
+#define FETCHW(cpu)							\
+    (cpu->PC += 2, (C6502Word)cpu->mread(cpu, cpu->PC - 2) | 		\
+    			(C6502Word)cpu->mread(cpu, cpu->PC - 1) << 8)
+
+#define PEEKW(cpu, a)							\
+    (cpu->mread(cpu, a) | (C6502Word)cpu->mread(cpu, a + 1) << 8)
+
+#define CARRY(cpu)							\
+    (cpu->P & e6502_Carry)
 
 
 #define ADCMACRO(cpu,val)						\
     do									\
     {									\
-	C6502Word w;							\
-									\
-	w=(C6502Word)cpu->A+(C6502Word)val+CARRY(cpu);			\
-									\
-	/* Check decimal mode						\
-	*/								\
-	if (cpu->SR & e6502_Decimal)					\
+	if (cpu->P & e6502_Decimal)					\
 	{								\
-	    if (((cpu->A&0xf)+(val&0xf)+CARRY(cpu))>9)			\
-		w+=6;							\
+	    C6502Word carry = CARRY(cpu);				\
+	    C6502Word lo, hi, sum;					\
 									\
-	    SET_S(w);							\
-	    SET_V(!((cpu->A^val)&0x80)&&((cpu->A^w)&0x80));		\
+	    lo = (cpu->A & 0x0f) + ((val) & 0x0f) + carry;		\
 									\
-	    if (w>0x90)							\
-		w+=96;							\
-	    SET_C((w&0xff0)>0xf0);					\
+	    if (lo > 0x09)						\
+	    {								\
+	    	lo += 0x06;						\
+	    }								\
+									\
+	    hi = (cpu->A & 0xf0) + ((val) & 0xf0) +			\
+	    		(lo > 0x0f ? 0x10 : 0x00);			\
+	    sum = (C6502Word)cpu->A + (C6502Word)(val) + carry;		\
+									\
+	    SET_Z(cpu, (sum & 0xff) == 0);				\
+	    SET_S(cpu, hi & 0x80);					\
+	    SET_V(cpu, (~(cpu->A ^ (val)) & (cpu->A ^ hi) & 0x80));	\
+									\
+	    if (hi > 0x90)						\
+	    {								\
+	    	hi += 0x60;						\
+	    }								\
+									\
+	    SET_C(cpu, hi > 0xff);					\
+	    cpu->A = (hi & 0xf0) | (lo & 0x0f);				\
 	}								\
 	else								\
 	{								\
-	    SETSZ(w&0xff);						\
-	    SET_V(!((cpu->A^val)&0x80)&&((cpu->A^w)&0x80));		\
-	    SET_C(w&0x100);						\
-	}								\
+	    C6502Word w;						\
 									\
-	cpu->A=(C6502Byte)w;						\
+	    w=(C6502Word)cpu->A+(C6502Word)val+CARRY(cpu);		\
+									\
+	    SETSZ(cpu, w&0xff);						\
+	    SET_V(cpu, !((cpu->A^val)&0x80)&&((cpu->A^w)&0x80));	\
+	    SET_C(cpu, w&0x100);					\
+									\
+	    cpu->A=(C6502Byte)w;					\
+	}								\
     } while(0)
 
 
@@ -474,25 +514,25 @@ static C6502Byte	zs_table[256];
     do									\
     {									\
 	cpu->A&=val;							\
-	SETSZ(cpu->A);							\
+	SETSZ(cpu, cpu->A);						\
     } while(0)
 
 
 #define ASLMACRO(cpu,val)						\
     do									\
     {									\
-	SET_C(val&0x80);						\
+	SET_C(cpu, val&0x80);						\
 	val=(val<<1)&0xff;						\
-	SETSZ(val);							\
+	SETSZ(cpu, val);						\
     } while(0)
 
 
 #define BITMACRO(cpu,val)						\
     do									\
     {									\
-	SET_S(val);							\
-	SET_V(val&0x40);						\
-	SET_Z(cpu->A&val);						\
+	SET_S(cpu, val);						\
+	SET_V(cpu, val&0x40);						\
+	SET_Z(cpu, cpu->A&val);						\
     } while(0)
 
 
@@ -500,9 +540,9 @@ static C6502Byte	zs_table[256];
     do									\
     {									\
 	C6502Word w;							\
-	w=((C6502Word)m6510->A)-((C6502Word)val);			\
-	SET_C(w<0x0100);						\
-	SETSZ(w&0xff);							\
+	w=((C6502Word)cpu->A)-((C6502Word)val);				\
+	SET_C(cpu, w<0x0100);						\
+	SETSZ(cpu, w&0xff);						\
     } while(0)
 
 
@@ -510,9 +550,9 @@ static C6502Byte	zs_table[256];
     do									\
     {									\
 	C6502Word w;							\
-	w=((C6502Word)m6510->X)-((C6502Word)val);			\
-	SET_C(w<0x100);							\
-	SETSZ(w&0xff);							\
+	w=((C6502Word)cpu->X)-((C6502Word)val);				\
+	SET_C(cpu, w<0x100);						\
+	SETSZ(cpu, w&0xff);						\
     } while(0)
 
 
@@ -520,9 +560,9 @@ static C6502Byte	zs_table[256];
     do									\
     {									\
 	C6502Word w;							\
-	w=((C6502Word)m6510->Y)-((C6502Word)val);			\
-	SET_C(w<0x100);							\
-	SETSZ(w&0xff);							\
+	w=((C6502Word)cpu->Y)-((C6502Word)val);				\
+	SET_C(cpu, w<0x100);						\
+	SETSZ(cpu, w&0xff);						\
     } while(0)
 
 
@@ -530,7 +570,7 @@ static C6502Byte	zs_table[256];
     do									\
     {									\
 	val--;								\
-	SETSZ(val);							\
+	SETSZ(cpu, val);						\
     } while(0)
 
 
@@ -538,7 +578,7 @@ static C6502Byte	zs_table[256];
     do									\
     {									\
 	cpu->A^=val;							\
-	SETSZ(cpu->A);							\
+	SETSZ(cpu, cpu->A);						\
     } while(0)
 
 
@@ -546,7 +586,7 @@ static C6502Byte	zs_table[256];
     do									\
     {									\
 	val++;								\
-	SETSZ(val);							\
+	SETSZ(cpu, val);						\
     } while(0)
 
 
@@ -554,7 +594,7 @@ static C6502Byte	zs_table[256];
     do									\
     {									\
 	cpu->A=val;							\
-	SETSZ(cpu->A);							\
+	SETSZ(cpu, cpu->A);						\
     } while(0)
 
 
@@ -562,7 +602,7 @@ static C6502Byte	zs_table[256];
     do									\
     {									\
 	cpu->X=val;							\
-	SETSZ(cpu->X);							\
+	SETSZ(cpu, cpu->X);						\
     } while(0)
 
 
@@ -570,16 +610,16 @@ static C6502Byte	zs_table[256];
     do									\
     {									\
 	cpu->Y=val;							\
-	SETSZ(cpu->Y);							\
+	SETSZ(cpu, cpu->Y);						\
     } while(0)
 
 
 #define LSRMACRO(cpu,val)						\
     do									\
     {									\
-	SET_C(val&0x01);						\
+	SET_C(cpu, val&0x01);						\
 	val=(val>>1);							\
-	SETSZ(val);							\
+	SETSZ(cpu, val);						\
     } while(0)
 
 
@@ -587,7 +627,7 @@ static C6502Byte	zs_table[256];
     do									\
     {									\
 	cpu->A|=val;							\
-	SETSZ(cpu->A);							\
+	SETSZ(cpu, cpu->A);						\
     } while(0)
 
 
@@ -597,8 +637,8 @@ static C6502Byte	zs_table[256];
 	C6502Byte nc;							\
 	nc=(val&0x80);							\
 	val=(val<<1)|CARRY(cpu);					\
-	SETSZ(val);							\
-	SET_C(nc);							\
+	SETSZ(cpu, val);						\
+	SET_C(cpu, nc);							\
     } while(0)
 
 
@@ -607,9 +647,9 @@ static C6502Byte	zs_table[256];
     {									\
 	C6502Byte nc;							\
 	nc=(val&0x01);							\
-	val=(val>>1)|(CARRY(m6510) ? 0x80 : 0x00);			\
-	SETSZ(val);							\
-	SET_C(nc);							\
+	val=(val>>1)|(CARRY(cpu) ? 0x80 : 0x00);			\
+	SETSZ(cpu, val);						\
+	SET_C(cpu, nc);							\
     } while(0)
 
 
@@ -620,10 +660,10 @@ static C6502Byte	zs_table[256];
 									\
 	w=(C6502Word)cpu->A-(C6502Word)val-(CARRY(cpu)^1);		\
 									\
-	SETSZ(w&0xff);							\
-	SET_V(!((cpu->A^w)&0x80)&&((cpu->A^val)&0x80));			\
+	SETSZ(cpu, w&0xff);						\
+	SET_V(cpu, !((cpu->A^w)&0x80)&&((cpu->A^val)&0x80));		\
 									\
-	if (cpu->SR & e6502_Decimal)					\
+	if (cpu->P & e6502_Decimal)					\
 	{								\
 	    if (((cpu->A&0x0f)-(CARRY(cpu)^1))<(val&0x0f))		\
 		w-=6;							\
@@ -632,7 +672,7 @@ static C6502Byte	zs_table[256];
 		w-=0x60;						\
 	}								\
 									\
-	SET_C(w<0x100);							\
+	SET_C(cpu, w<0x100);						\
 									\
 	cpu->A=(C6502Byte)w;						\
     } while(0)
@@ -669,8 +709,8 @@ static C6502Byte	zs_table[256];
     do									\
     {									\
 	cpu->A&=val;							\
-	SETSZ(cpu->A);							\
-	SET_C(cpu->A&0x80);						\
+	SETSZ(cpu, cpu->A);						\
+	SET_C(cpu, cpu->A&0x80);					\
     } while(0)
 
 
@@ -681,14 +721,14 @@ static C6502Byte	zs_table[256];
 									\
 	t1=cpu->A&val;							\
 									\
-	if (cpu->SR & e6502_Decimal)					\
+	if (cpu->P & e6502_Decimal)					\
 	{								\
 	    t2=t1|(CARRY(cpu)<<8);					\
 	    t2>>=1;							\
 									\
-	    SET_S(CARRY(cpu));						\
-	    SET_Z(!t2);							\
-	    SET_V((t2^t1)&0x40);					\
+	    SET_S(cpu, CARRY(cpu));					\
+	    SET_Z(cpu, !t2);						\
+	    SET_V(cpu, (t2^t1)&0x40);					\
 									\
 	    if (((t1&0xf)+(t1&0x1))>0x5)				\
 		t2=(t2&0xf0)|((t2+0x6)&0xf);				\
@@ -696,24 +736,24 @@ static C6502Byte	zs_table[256];
 	    if (((t1&0xf0)+(t1&0x10))>0x50)				\
 	    {								\
 		t2=(t2&0x0f)|((t2+0x60)&0xf0);				\
-		SET_C(1);						\
+		SET_C(cpu, 1);						\
 	    }								\
 	    else							\
-		SET_C(0);						\
+		SET_C(cpu, 0);						\
 									\
-	    m6510->A=t2;						\
+	    cpu->A=t2;							\
 	}								\
 	else								\
 	{								\
-	    t1=t1|(CARRY(m6510)<<8);					\
+	    t1=t1|(CARRY(cpu)<<8);					\
 	    t1>>=1;							\
 									\
-	    SET_S(t1);							\
-	    SET_Z(t1);							\
-	    SET_C(t1&0x40);						\
-	    SET_V((t1&0x40)^((t1&0x20)<<1));				\
+	    SET_S(cpu, t1);						\
+	    SET_Z(cpu, t1);						\
+	    SET_C(cpu, t1&0x40);					\
+	    SET_V(cpu, (t1&0x40)^((t1&0x20)<<1));			\
 									\
-	    m6510->A=t1;						\
+	    cpu->A=t1;							\
 	}								\
     } while(0)
 
@@ -724,8 +764,8 @@ static C6502Byte	zs_table[256];
 	C6502Byte b;							\
 									\
 	b=cpu->A&val;							\
-	SETSZ(cpu->A);							\
-	SET_C(b&0x01);							\
+	SETSZ(cpu, cpu->A);						\
+	SET_C(cpu, b&0x01);						\
 	cpu->A=b>>1;							\
     } while(0)
 
@@ -734,8 +774,8 @@ static C6502Byte	zs_table[256];
     do									\
     {									\
 	val--;								\
-	SETSZ((cpu->A-val));						\
-	SET_C(cpu->A>=val);						\
+	SETSZ(cpu, cpu->A-val);						\
+	SET_C(cpu, cpu->A>=val);					\
     } while(0)
 
 
@@ -743,15 +783,15 @@ static C6502Byte	zs_table[256];
     do									\
     {									\
 	val++;								\
-	_SBC(cpu,val);							\
+	SBCMACRO(cpu,val);						\
     } while(0)
 
 
 #define LASMACRO(cpu,val)						\
     do									\
     {									\
-	cpu->Acpum6510->X=cpu->S=(cpu->SP&val);				\
-	SETSZ(cpu->A);							\
+	cpu->A = cpu->X = cpu->S = (cpu->S&val);			\
+	SETSZ(cpu, cpu->A);						\
     } while(0)
 
 
@@ -759,7 +799,7 @@ static C6502Byte	zs_table[256];
     do									\
     {									\
 	cpu->A=cpu->X=val;						\
-	SETSZ(cpu->A);							\
+	SETSZ(cpu, cpu->A);						\
     } while(0)
 
 
@@ -771,8 +811,8 @@ static C6502Byte	zs_table[256];
 	nc=(val&0x80);							\
 	val=(val<<1)|CARRY(cpu);					\
 	cpu->A&=val;							\
-	SET_C(nc);							\
-	SETSZ(cpu->A);							\
+	SET_C(cpu, nc);							\
+	SETSZ(cpu, cpu->A);						\
     } while(0)
 
 
@@ -782,9 +822,9 @@ static C6502Byte	zs_table[256];
 	C6502Byte nc;							\
 									\
 	nc=(val&0x01);							\
-	val=(val>>1)|(CARRY(m6510)<<7);					\
+	val=(val>>1)|(CARRY(cpu)<<7);					\
 	cpu->A&=val;							\
-	SET_C(nc);							\
+	SET_C(cpu, nc);							\
 	ADCMACRO(cpu,val);						\
     } while(0)
 
@@ -800,31 +840,2422 @@ static C6502Byte	zs_table[256];
 #define SLOMACRO(cpu,val)						\
     do									\
     {									\
-	SET_C(val&0x80);						\
+	SET_C(cpu, val&0x80);						\
 	val<<=1;							\
 	cpu->A|=val;							\
-	SETSZ(cpu->A);							\
+	SETSZ(cpu, cpu->A);						\
     } while(0)
 
 
 #define SREMACRO(cpu,val)						\
     do									\
     {									\
-	SET_C(val&0x01);						\
+	SET_C(cpu, val&0x01);						\
 	val>>=1;							\
 	cpu->A^=val;							\
-	SETSZ(cpu->A);							\
+	SETSZ(cpu, cpu->A);						\
     } while(0)
 
 
 
 /* ---------------------------------------- OPCODE FUNCTIONS
 */
+static C6502Word GET_ZPX(C6502 *cpu)
+{
+    return (C6502Word)(FETCHB(cpu) + cpu->X);
+}
+
+static C6502Word GET_ZPY(C6502 *cpu)
+{
+    return (C6502Word)(FETCHB(cpu) + cpu->Y);
+}
+
+static C6502Word GET_ABX(C6502 *cpu)
+{
+    C6502Word base;
+    C6502Word addr;
+
+    base = addr = FETCHW(cpu);
+    addr += cpu->X;
+
+    if (DPAGE(addr, base))
+    {
+    	TSTATE(cpu,1);
+    }
+
+    return addr;
+}
+
+static C6502Word GET_ABY(C6502 *cpu)
+{
+    C6502Word base;
+    C6502Word addr;
+
+    base = addr = FETCHW(cpu);
+    addr += cpu->Y;
+
+    if (DPAGE(addr, base))
+    {
+    	TSTATE(cpu,1);
+    }
+
+    return addr;
+}
+
+static C6502Word GET_IX(C6502 *cpu)
+{
+    C6502Byte addr;
+    C6502Word target;
+
+    addr = FETCHB(cpu);
+    addr += cpu->X;
+
+    target = PEEKW(cpu, addr);
+
+    return target;
+}
+
+static C6502Word GET_IY(C6502 *cpu)
+{
+    C6502Byte addr;
+    C6502Word target;
+    C6502Word target2;
+
+    addr = FETCHB(cpu);
+
+    target = PEEKW(cpu, addr);
+
+    target2 = target + cpu->Y;
+
+    if (DPAGE(target,target2))
+    {
+    	TSTATE(cpu,1);
+    }
+
+    return target2;
+}
 
 
-/* ---------------------------------------- FUNCTION TABLES
+static void ADC_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+
+    ADCMACRO(cpu, b);
+
+    TSTATE(cpu,4);
+}
+
+static void ADC_ABX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABX(cpu);
+    b = cpu->mread(cpu, a);
+
+    ADCMACRO(cpu, b);
+
+    TSTATE(cpu,4);
+}
+
+static void ADC_ABY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABY(cpu);
+    b = cpu->mread(cpu, a);
+
+    ADCMACRO(cpu, b);
+
+    TSTATE(cpu,4);
+}
+
+static void ADC_IMM(C6502 *cpu)
+{
+    C6502Byte b;
+
+    b = FETCHB(cpu);
+    ADCMACRO(cpu, b);
+    TSTATE(cpu,2);
+}
+
+static void ADC_IX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IX(cpu);
+    b = cpu->mread(cpu, a);
+    ADCMACRO(cpu, b);
+    TSTATE(cpu,6);
+}
+
+static void ADC_IY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IY(cpu);
+    b = cpu->mread(cpu, a);
+    ADCMACRO(cpu, b);
+    TSTATE(cpu,5);
+}
+
+static void ADC_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    ADCMACRO(cpu, b);
+    TSTATE(cpu,3);
+}
+
+static void ADC_ZPX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPX(cpu);
+    b = cpu->mread(cpu, a);
+    ADCMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void AND_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    ANDMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void AND_ABX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABX(cpu);
+    b = cpu->mread(cpu, a);
+    ANDMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void AND_ABY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABY(cpu);
+    b = cpu->mread(cpu, a);
+    ANDMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void AND_IMM(C6502 *cpu)
+{
+    C6502Byte b;
+
+    b = FETCHB(cpu);
+    ANDMACRO(cpu, b);
+    TSTATE(cpu,2);
+}
+
+static void AND_IX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IX(cpu);
+    b = cpu->mread(cpu, a);
+    ANDMACRO(cpu, b);
+    TSTATE(cpu,6);
+}
+
+static void AND_IY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IY(cpu);
+    b = cpu->mread(cpu, a);
+    ANDMACRO(cpu, b);
+    TSTATE(cpu,5);
+}
+
+static void AND_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    ANDMACRO(cpu, b);
+    TSTATE(cpu,3);
+}
+
+static void AND_ZPX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPX(cpu);
+    b = cpu->mread(cpu, a);
+    ANDMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void ASL_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    ASLMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+
+    TSTATE(cpu,6);
+}
+
+static void ASL_ABX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABX(cpu);
+    b = cpu->mread(cpu, a);
+    ASLMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+
+    TSTATE(cpu,7);
+}
+
+static void ASL_ACC(C6502 *cpu)
+{
+    ASLMACRO(cpu, cpu->A);
+    TSTATE(cpu,2);
+}
+
+static void ASL_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    ASLMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+
+    TSTATE(cpu,5);
+}
+
+static void ASL_ZPX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPX(cpu);
+    b = cpu->mread(cpu, a);
+    ASLMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+
+    TSTATE(cpu,6);
+}
+
+static void BCC(C6502 *cpu)
+{
+    BRAMACRO(cpu, !(cpu->P & e6502_Carry));
+}
+
+static void BCS(C6502 *cpu)
+{
+    BRAMACRO(cpu, cpu->P & e6502_Carry);
+}
+
+static void BEQ(C6502 *cpu)
+{
+    BRAMACRO(cpu, cpu->P & e6502_Zero);
+}
+
+static void BIT_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    BITMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void BIT_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    BITMACRO(cpu, b);
+    TSTATE(cpu,3);
+}
+
+static void BMI(C6502 *cpu)
+{
+    BRAMACRO(cpu, cpu->P & e6502_Negative);
+}
+
+static void BNE(C6502 *cpu)
+{
+    BRAMACRO(cpu, !(cpu->P & e6502_Zero));
+}
+
+static void BPL(C6502 *cpu)
+{
+    BRAMACRO(cpu, !(cpu->P & e6502_Negative));
+}
+
+static void BRK(C6502 *cpu)
+{
+    CALLBACK(cpu, e6502_BRK, cpu->cycles);
+
+    PUSH(cpu, cpu->PC>>8);
+    PUSH(cpu, cpu->PC&0xff);
+    PUSH(cpu, cpu->P & e6502_Break);
+    SET(cpu->P, e6502_InterruptDisable);
+    CLR(cpu->P, e6502_Decimal);
+    cpu->PC = PEEKW(cpu, IRQVEC);
+    TSTATE(cpu,7);
+}
+
+static void BVC(C6502 *cpu)
+{
+    BRAMACRO(cpu, !(cpu->P & e6502_Overflow));
+}
+
+static void BVS(C6502 *cpu)
+{
+    BRAMACRO(cpu, cpu->P & e6502_Overflow);
+}
+
+static void CLC(C6502 *cpu)
+{
+    CLR(cpu->P, e6502_Carry);
+    TSTATE(cpu,2);
+}
+
+static void CLD(C6502 *cpu)
+{
+    CLR(cpu->P, e6502_Decimal);
+    TSTATE(cpu,2);
+}
+
+static void CLI(C6502 *cpu)
+{
+    CLR(cpu->P, e6502_InterruptDisable);
+    TSTATE(cpu,2);
+}
+
+static void CLV(C6502 *cpu)
+{
+    CLR(cpu->P, e6502_Overflow);
+    TSTATE(cpu,2);
+}
+
+static void CMP_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    CMPMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void CMP_ABX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABX(cpu);
+    b = cpu->mread(cpu, a);
+    CMPMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void CMP_ABY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABY(cpu);
+    b = cpu->mread(cpu, a);
+    CMPMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void CMP_IMM(C6502 *cpu)
+{
+    C6502Byte b;
+
+    b = FETCHB(cpu);
+    CMPMACRO(cpu, b);
+    TSTATE(cpu,2);
+}
+
+static void CMP_IX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IX(cpu);
+    b = cpu->mread(cpu, a);
+    CMPMACRO(cpu, b);
+    TSTATE(cpu,6);
+}
+
+static void CMP_IY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IY(cpu);
+    b = cpu->mread(cpu, a);
+    CMPMACRO(cpu, b);
+    TSTATE(cpu,5);
+}
+
+static void CMP_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    CMPMACRO(cpu, b);
+    TSTATE(cpu,3);
+}
+
+static void CMP_ZPX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPX(cpu);
+    b = cpu->mread(cpu, a);
+    CMPMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void CPX_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    CPXMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void CPX_IMM(C6502 *cpu)
+{
+    C6502Byte b;
+
+    b = FETCHB(cpu);
+    CPXMACRO(cpu, b);
+    TSTATE(cpu,2);
+}
+
+static void CPX_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    CPXMACRO(cpu, b);
+    TSTATE(cpu,3);
+}
+
+static void CPY_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    CPYMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void CPY_IMM(C6502 *cpu)
+{
+    C6502Byte b;
+
+    b = FETCHB(cpu);
+    CPYMACRO(cpu, b);
+    TSTATE(cpu,2);
+}
+
+static void CPY_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    CPYMACRO(cpu, b);
+    TSTATE(cpu,3);
+}
+
+static void DEC_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    DECMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,6);
+}
+
+static void DEC_ABX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABX(cpu);
+    b = cpu->mread(cpu, a);
+    DECMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,6);
+}
+
+static void DEC_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    DECMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,5);
+}
+
+static void DEC_ZPX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPX(cpu);
+    b = cpu->mread(cpu, a);
+    DECMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,6);
+}
+
+static void DEX(C6502 *cpu)
+{
+    DECMACRO(cpu, cpu->X);
+    TSTATE(cpu,2);
+}
+
+static void DEY(C6502 *cpu)
+{
+    DECMACRO(cpu, cpu->Y);
+    TSTATE(cpu,2);
+}
+
+static void EOR_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    EORMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void EOR_ABX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABX(cpu);
+    b = cpu->mread(cpu, a);
+    EORMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void EOR_ABY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABY(cpu);
+    b = cpu->mread(cpu, a);
+    EORMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void EOR_IMM(C6502 *cpu)
+{
+    C6502Byte b;
+
+    b = FETCHB(cpu);
+    EORMACRO(cpu, b);
+    TSTATE(cpu,2);
+}
+
+static void EOR_IX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IX(cpu);
+    b = cpu->mread(cpu, a);
+    EORMACRO(cpu, b);
+    TSTATE(cpu,6);
+}
+
+static void EOR_IY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IY(cpu);
+    b = cpu->mread(cpu, a);
+    EORMACRO(cpu, b);
+    TSTATE(cpu,5);
+}
+
+static void EOR_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    EORMACRO(cpu, b);
+    TSTATE(cpu,3);
+}
+
+static void EOR_ZPX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPX(cpu);
+    b = cpu->mread(cpu, a);
+    EORMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void INC_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    INCMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,6);
+}
+
+static void INC_ABX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABX(cpu);
+    b = cpu->mread(cpu, a);
+    INCMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,6);
+}
+
+static void INC_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    INCMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,5);
+}
+
+static void INC_ZPX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPX(cpu);
+    b = cpu->mread(cpu, a);
+    INCMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,6);
+}
+
+static void INX(C6502 *cpu)
+{
+    INCMACRO(cpu, cpu->X);
+    TSTATE(cpu,2);
+}
+
+static void INY(C6502 *cpu)
+{
+    INCMACRO(cpu, cpu->Y);
+    TSTATE(cpu,2);
+}
+
+static void JMP_ABS(C6502 *cpu)
+{
+    cpu->PC = PEEKW(cpu, cpu->PC);
+    TSTATE(cpu,3);
+}
+
+static void JMP_IND(C6502 *cpu)
+{
+    C6502Word addr;
+
+    addr = FETCHW(cpu);
+    cpu->PC = PEEKW(cpu, addr);
+    TSTATE(cpu,5);
+}
+
+static void JSR(C6502 *cpu)
+{
+    C6502Word addr;
+
+    addr = FETCHW(cpu);
+    cpu->PC--;
+    PUSH(cpu, cpu->PC >> 8);
+    PUSH(cpu, cpu->PC & 0xff);
+    cpu->PC = addr;
+    TSTATE(cpu,6);
+}
+
+static void LDA_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    LDAMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void LDA_ABX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABX(cpu);
+    b = cpu->mread(cpu, a);
+    LDAMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void LDA_ABY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a=GET_ABY(cpu);
+    b = cpu->mread(cpu, a);
+    LDAMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void LDA_IMM(C6502 *cpu)
+{
+    C6502Byte b;
+
+    b = FETCHB(cpu);
+    LDAMACRO(cpu, b);
+    TSTATE(cpu,2);
+}
+
+static void LDA_IX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IX(cpu);
+    b = cpu->mread(cpu, a);
+    LDAMACRO(cpu, b);
+    TSTATE(cpu,6);
+}
+
+static void LDA_IY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IY(cpu);
+    b = cpu->mread(cpu, a);
+    LDAMACRO(cpu, b);
+    TSTATE(cpu,5);
+}
+
+static void LDA_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    LDAMACRO(cpu, b);
+    TSTATE(cpu,3);
+}
+
+static void LDA_ZPX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPX(cpu);
+    b = cpu->mread(cpu, a);
+    LDAMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void LDX_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    LDXMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void LDX_ABY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a=GET_ABY(cpu);
+    b = cpu->mread(cpu, a);
+    LDXMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void LDX_IMM(C6502 *cpu)
+{
+    C6502Byte b;
+
+    b = FETCHB(cpu);
+    LDXMACRO(cpu, b);
+    TSTATE(cpu,2);
+}
+
+static void LDX_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    LDXMACRO(cpu, b);
+    TSTATE(cpu,3);
+}
+
+static void LDX_ZPY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a=GET_ZPY(cpu);
+    b = cpu->mread(cpu, a);
+    LDXMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void LDY_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    LDYMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void LDY_ABX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABX(cpu);
+    b = cpu->mread(cpu, a);
+    LDYMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void LDY_IMM(C6502 *cpu)
+{
+    C6502Byte b;
+
+    b = FETCHB(cpu);
+    LDYMACRO(cpu, b);
+    TSTATE(cpu,2);
+}
+
+static void LDY_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    LDYMACRO(cpu, b);
+    TSTATE(cpu,3);
+}
+
+static void LDY_ZPX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPX(cpu);
+    b = cpu->mread(cpu, a);
+    LDYMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void LSR_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    LSRMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,6);
+}
+
+static void LSR_ABX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABX(cpu);
+    b = cpu->mread(cpu, a);
+    LSRMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,7);
+}
+
+static void LSR_ACC(C6502 *cpu)
+{
+    LSRMACRO(cpu, cpu->A);
+    TSTATE(cpu,2);
+}
+
+static void LSR_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    LSRMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,5);
+}
+
+static void LSR_ZPX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPX(cpu);
+    b = cpu->mread(cpu, a);
+    LSRMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,6);
+}
+
+static void NOP(C6502 *cpu)
+{
+    TSTATE(cpu,2);
+}
+
+static void ORA_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    ORAMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void ORA_ABX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABX(cpu);
+    b = cpu->mread(cpu, a);
+    ORAMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void ORA_ABY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a=GET_ABY(cpu);
+    b = cpu->mread(cpu, a);
+    ORAMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void ORA_IMM(C6502 *cpu)
+{
+    C6502Byte b;
+
+    b = FETCHB(cpu);
+    ORAMACRO(cpu, b);
+    TSTATE(cpu,2);
+}
+
+static void ORA_IX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IX(cpu);
+    b = cpu->mread(cpu, a);
+    ORAMACRO(cpu, b);
+    TSTATE(cpu,6);
+}
+
+static void ORA_IY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IY(cpu);
+    b = cpu->mread(cpu, a);
+    ORAMACRO(cpu, b);
+    TSTATE(cpu,5);
+}
+
+static void ORA_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    ORAMACRO(cpu, b);
+    TSTATE(cpu,3);
+}
+
+static void ORA_ZPX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPX(cpu);
+    b = cpu->mread(cpu, a);
+    ORAMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void PHA(C6502 *cpu)
+{
+    PUSH(cpu, cpu->A);
+    TSTATE(cpu,3);
+}
+
+static void PHP(C6502 *cpu)
+{
+    PUSH(cpu, cpu->P);
+    TSTATE(cpu,3);
+}
+
+static void PLA(C6502 *cpu)
+{
+    cpu->A = POP(cpu);
+    SETSZ(cpu, cpu->A);
+    TSTATE(cpu,3);
+}
+
+static void PLP(C6502 *cpu)
+{
+    cpu->P = POP(cpu);
+    TSTATE(cpu,3);
+}
+
+static void ROL_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    ROLMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,6);
+}
+
+static void ROL_ABX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABX(cpu);
+    b = cpu->mread(cpu, a);
+    ROLMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,7);
+}
+
+static void ROL_ACC(C6502 *cpu)
+{
+    ROLMACRO(cpu, cpu->A);
+    TSTATE(cpu,2);
+}
+
+static void ROL_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    ROLMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,5);
+}
+
+static void ROL_ZPX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPX(cpu);
+    b = cpu->mread(cpu, a);
+    ROLMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,6);
+}
+
+static void ROR_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    RORMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,6);
+}
+
+static void ROR_ABX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABX(cpu);
+    b = cpu->mread(cpu, a);
+    RORMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,7);
+}
+
+static void ROR_ACC(C6502 *cpu)
+{
+    RORMACRO(cpu, cpu->A);
+    TSTATE(cpu,2);
+}
+
+static void ROR_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    RORMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,5);
+}
+
+static void ROR_ZPX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPX(cpu);
+    b = cpu->mread(cpu, a);
+    RORMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,6);
+}
+
+static void RTI(C6502 *cpu)
+{
+    cpu->P = POP(cpu);
+    cpu->PC = (C6502Word)POP(cpu);
+    cpu->PC += (C6502Word)POP(cpu)<<8;
+    TSTATE(cpu,6);
+}
+
+static void RTS(C6502 *cpu)
+{
+    cpu->PC = (C6502Word)POP(cpu);
+    cpu->PC += (C6502Word)POP(cpu)<<8;
+    cpu->PC++;
+    TSTATE(cpu,6);
+}
+
+static void SBC_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    SBCMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void SBC_ABX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABX(cpu);
+    b = cpu->mread(cpu, a);
+    SBCMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void SBC_ABY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a=GET_ABY(cpu);
+    b = cpu->mread(cpu, a);
+    SBCMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void SBC_IMM(C6502 *cpu)
+{
+    C6502Byte b;
+
+    b = FETCHB(cpu);
+    SBCMACRO(cpu, b);
+    TSTATE(cpu,2);
+}
+
+static void SBC_IX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IX(cpu);
+    b = cpu->mread(cpu, a);
+    SBCMACRO(cpu, b);
+    TSTATE(cpu,6);
+}
+
+static void SBC_IY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IY(cpu);
+    b = cpu->mread(cpu, a);
+    SBCMACRO(cpu, b);
+    TSTATE(cpu,5);
+}
+
+static void SBC_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    SBCMACRO(cpu, b);
+    TSTATE(cpu,3);
+}
+
+static void SBC_ZPX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPX(cpu);
+    b = cpu->mread(cpu, a);
+    SBCMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void SEC(C6502 *cpu)
+{
+    SET(cpu->P, e6502_Carry);
+    TSTATE(cpu,2);
+}
+
+static void SED(C6502 *cpu)
+{
+    SET(cpu->P, e6502_Decimal);
+    TSTATE(cpu,2);
+}
+
+static void SEI(C6502 *cpu)
+{
+    SET(cpu->P, e6502_InterruptDisable);
+    TSTATE(cpu,2);
+}
+
+static void STA_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    cpu->mwrite(cpu, a, cpu->A);
+    TSTATE(cpu,4);
+}
+
+static void STA_ABX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABX(cpu);
+    cpu->mwrite(cpu, a, cpu->A);
+    TSTATE(cpu,5);
+}
+
+static void STA_ABY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABY(cpu);
+    cpu->mwrite(cpu, a, cpu->A);
+    TSTATE(cpu,5);
+}
+
+static void STA_IX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IX(cpu);
+    cpu->mwrite(cpu, a, cpu->A);
+    TSTATE(cpu,6);
+}
+
+static void STA_IY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IY(cpu);
+    cpu->mwrite(cpu, a, cpu->A);
+    TSTATE(cpu,6);
+}
+
+static void STA_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    cpu->mwrite(cpu, a, cpu->A);
+    TSTATE(cpu,3);
+}
+
+static void STA_ZPX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPX(cpu);
+    cpu->mwrite(cpu, a, cpu->A);
+    TSTATE(cpu,4);
+}
+
+static void STX_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    cpu->mwrite(cpu, a, cpu->X);
+    TSTATE(cpu,4);
+}
+
+static void STX_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    cpu->mwrite(cpu, a, cpu->X);
+    TSTATE(cpu,3);
+}
+
+static void STX_ZPY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a=GET_ZPY(cpu);
+    cpu->mwrite(cpu, a, cpu->X);
+    TSTATE(cpu,4);
+}
+
+static void STY_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    cpu->mwrite(cpu, a, cpu->Y);
+    TSTATE(cpu,4);
+}
+
+static void STY_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    cpu->mwrite(cpu, a, cpu->Y);
+    TSTATE(cpu,3);
+}
+
+static void STY_ZPX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPX(cpu);
+    cpu->mwrite(cpu, a, cpu->Y);
+    TSTATE(cpu,4);
+}
+
+static void TAX(C6502 *cpu)
+{
+    SETSZ(cpu, cpu->A);
+    cpu->X = cpu->A;
+    TSTATE(cpu,2);
+}
+
+static void TAY(C6502 *cpu)
+{
+    SETSZ(cpu, cpu->A);
+    cpu->Y = cpu->A;
+    TSTATE(cpu,2);
+}
+
+static void TSX(C6502 *cpu)
+{
+    cpu->X = cpu->S;
+    TSTATE(cpu,2);
+}
+
+static void TXA(C6502 *cpu)
+{
+    SETSZ(cpu, cpu->X);
+    cpu->A = cpu->X;
+    TSTATE(cpu,2);
+}
+
+static void TXS(C6502 *cpu)
+{
+    cpu->S = cpu->X;
+    TSTATE(cpu,2);
+}
+
+static void TYA(C6502 *cpu)
+{
+    SETSZ(cpu, cpu->Y);
+    cpu->A = cpu->Y;
+    TSTATE(cpu,2);
+}
+
+
+static void I_JAM(C6502 *cpu)
+{
+    CALLBACK(cpu, e6502_JAM, cpu->cycles);
+
+    cpu->PC--;
+}
+
+
+static void I_NOP(C6502 *cpu)
+{
+    TSTATE(cpu,2);
+}
+
+static void I_ANC_IMM(C6502 *cpu)
+{
+    C6502Byte b;
+
+    b = FETCHB(cpu);
+    ANCMACRO(cpu, b);
+    TSTATE(cpu,2);
+}
+
+static void I_ANE_IMM(C6502 *cpu)
+{
+    C6502Byte b;
+
+    b = FETCHB(cpu);
+
+    cpu->A = (cpu->A & 0xee) & cpu->X & b;
+    SET_Z(cpu, cpu->A);
+    SET_S(cpu, cpu->A);
+
+    TSTATE(cpu,4);
+}
+
+static void I_ARR_IMM(C6502 *cpu)
+{
+    C6502Byte b;
+
+    b = FETCHB(cpu);
+    ARRMACRO(cpu, b);
+    TSTATE(cpu,2);
+}
+
+static void I_ASR_IMM(C6502 *cpu)
+{
+    C6502Byte b;
+
+    b = FETCHB(cpu);
+    ASRMACRO(cpu, b);
+    TSTATE(cpu,2);
+}
+
+static void I_DCP_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    DCPMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void I_DCP_ABY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a=GET_ABY(cpu);
+    b = cpu->mread(cpu, a);
+    DCPMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void I_DCP_ABX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABX(cpu);
+    b = cpu->mread(cpu, a);
+    DCPMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void I_DCP_IX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IX(cpu);
+    b = cpu->mread(cpu, a);
+    DCPMACRO(cpu, b);
+    TSTATE(cpu,6);
+}
+
+static void I_DCP_IY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IY(cpu);
+    b = cpu->mread(cpu, a);
+    DCPMACRO(cpu, b);
+    TSTATE(cpu,5);
+}
+
+static void I_DCP_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    DCPMACRO(cpu, b);
+    TSTATE(cpu,3);
+}
+
+static void I_DCP_ZPX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPX(cpu);
+    b = cpu->mread(cpu, a);
+    DCPMACRO(cpu, b);
+    TSTATE(cpu,6);
+}
+
+static void I_ISB_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    ISBMACRO(cpu, b);
+    TSTATE(cpu,6);
+}
+
+static void I_ISB_ABY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a=GET_ABY(cpu);
+    b = cpu->mread(cpu, a);
+    ISBMACRO(cpu, b);
+    TSTATE(cpu,6);
+}
+
+static void I_ISB_ABX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABX(cpu);
+    b = cpu->mread(cpu, a);
+    ISBMACRO(cpu, b);
+    TSTATE(cpu,6);
+}
+
+static void I_ISB_IX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IX(cpu);
+    b = cpu->mread(cpu, a);
+    ISBMACRO(cpu, b);
+    TSTATE(cpu,8);
+}
+
+static void I_ISB_IY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IY(cpu);
+    b = cpu->mread(cpu, a);
+    ISBMACRO(cpu, b);
+    TSTATE(cpu,8);
+}
+
+static void I_ISB_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    ISBMACRO(cpu, b);
+    TSTATE(cpu,5);
+}
+
+static void I_ISB_ZPX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPX(cpu);
+    b = cpu->mread(cpu, a);
+    ISBMACRO(cpu, b);
+    TSTATE(cpu,6);
+}
+
+static void I_LAS_ABY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABY(cpu);
+    b = cpu->mread(cpu, a);
+    cpu->A = cpu->X = cpu->S = (cpu->S&b);
+    SET_S(cpu, cpu->A);
+    SET_Z(cpu, cpu->A);
+    TSTATE(cpu,4);
+}
+
+static void I_LAX_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    LAXMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void I_LAX_ABY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABY(cpu);
+    b = cpu->mread(cpu, a);
+    LAXMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void I_LAX_IX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IX(cpu);
+    b = cpu->mread(cpu, a);
+    LAXMACRO(cpu, b);
+    TSTATE(cpu,6);
+}
+
+static void I_LAX_IY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IY(cpu);
+    b = cpu->mread(cpu, a);
+    LAXMACRO(cpu, b);
+    TSTATE(cpu,5);
+}
+
+static void I_LAX_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    LAXMACRO(cpu, b);
+    TSTATE(cpu,3);
+}
+
+static void I_LAX_ZPY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPY(cpu);
+    b = cpu->mread(cpu, a);
+    LAXMACRO(cpu, b);
+    TSTATE(cpu,4);
+}
+
+static void I_LXA_IMM(C6502 *cpu)
+{
+    C6502Byte b;
+
+    b = FETCHB(cpu);
+    cpu->A = cpu->X = (cpu->A & 0xee) | b;
+    SET_S(cpu, cpu->A);
+    SET_Z(cpu, cpu->A);
+    TSTATE(cpu,4);
+}
+
+static void I_RLA_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    RLAMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,6);
+}
+
+static void I_RLA_ABX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABX(cpu);
+    b = cpu->mread(cpu, a);
+    RLAMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,6);
+}
+
+static void I_RLA_ABY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABY(cpu);
+    b = cpu->mread(cpu, a);
+    RLAMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,6);
+}
+
+static void I_RLA_IX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IX(cpu);
+    b = cpu->mread(cpu, a);
+    RLAMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,8);
+}
+
+static void I_RLA_IY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IY(cpu);
+    b = cpu->mread(cpu, a);
+    RLAMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,8);
+}
+
+static void I_RLA_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    RLAMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,5);
+}
+
+static void I_RLA_ZPX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPX(cpu);
+    b = cpu->mread(cpu, a);
+    RLAMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,6);
+}
+
+static void I_RRA_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    RRAMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,6);
+}
+
+static void I_RRA_ABX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABX(cpu);
+    b = cpu->mread(cpu, a);
+    RRAMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,6);
+}
+
+static void I_RRA_ABY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABY(cpu);
+    b = cpu->mread(cpu, a);
+    RRAMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,6);
+}
+
+static void I_RRA_IX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IX(cpu);
+    b = cpu->mread(cpu, a);
+    RRAMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,8);
+}
+
+static void I_RRA_IY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IY(cpu);
+    b = cpu->mread(cpu, a);
+    RRAMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,8);
+}
+
+static void I_RRA_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    RRAMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,5);
+}
+
+static void I_RRA_ZPX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPX(cpu);
+    b = cpu->mread(cpu, a);
+    RRAMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,6);
+}
+
+static void I_SAX_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    SAXMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,4);
+}
+
+static void I_SAX_IX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IX(cpu);
+    b = cpu->mread(cpu, a);
+    SAXMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,6);
+}
+
+static void I_SAX_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    SAXMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,6);
+}
+
+static void I_SAX_ZPY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPY(cpu);
+    b = cpu->mread(cpu, a);
+    SAXMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,4);
+}
+
+static void I_SBC_IMM(C6502 *cpu)
+{
+    C6502Byte b;
+
+    b = FETCHB(cpu);
+    SBCMACRO(cpu, b);
+    TSTATE(cpu,2);
+}
+
+static void I_SBX_IMM(C6502 *cpu)
+{
+    C6502Word t;
+    C6502Byte b;
+
+    b = FETCHB(cpu);
+    t = (cpu->A & cpu->X) - b;
+    SET_C(cpu, t<0x0100);
+    cpu->X = (C6502Byte)t;
+    TSTATE(cpu,2);
+}
+
+static void I_SHA_ABY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABY(cpu);
+    b = cpu->mread(cpu, a);
+    SHAMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,5);
+}
+
+static void I_SHA_IY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IY(cpu);
+    b = cpu->mread(cpu, a);
+    SHAMACRO(cpu, b);
+    cpu->mwrite(cpu, a, b);
+    TSTATE(cpu,5);
+}
+
+static void I_SHS_ABY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABY(cpu);
+    cpu->mwrite(cpu, a, cpu->A & cpu->X & (((cpu->Y+b)>>8)+1));
+    cpu->S = cpu->A & cpu->X;
+    TSTATE(cpu,5);
+}
+
+static void I_SHY_ABX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABX(cpu);
+    cpu->mwrite(cpu, a, cpu->Y&(((cpu->X+b)>>8)+1));
+    TSTATE(cpu,5);
+}
+
+static void I_SHX_ABY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABY(cpu);
+    cpu->mwrite(cpu, a, cpu->X&(((cpu->Y+b)>>8)+1));
+    TSTATE(cpu,5);
+}
+
+static void I_SLO_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    SLOMACRO(cpu, b);
+    cpu->mwrite(cpu, a, cpu->A);
+    TSTATE(cpu,6);
+}
+
+static void I_SLO_ABY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABY(cpu);
+    b = cpu->mread(cpu, a);
+    SLOMACRO(cpu, b);
+    cpu->mwrite(cpu, a, cpu->A);
+    TSTATE(cpu,6);
+}
+
+static void I_SLO_ABX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABX(cpu);
+    b = cpu->mread(cpu, a);
+    SLOMACRO(cpu, b);
+    cpu->mwrite(cpu, a, cpu->A);
+    TSTATE(cpu,6);
+}
+
+static void I_SLO_IX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IX(cpu);
+    b = cpu->mread(cpu, a);
+    SLOMACRO(cpu, b);
+    cpu->mwrite(cpu, a, cpu->A);
+    TSTATE(cpu,8);
+}
+
+static void I_SLO_IY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IY(cpu);
+    b = cpu->mread(cpu, a);
+    SLOMACRO(cpu, b);
+    cpu->mwrite(cpu, a, cpu->A);
+    TSTATE(cpu,8);
+}
+
+static void I_SLO_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    SLOMACRO(cpu, b);
+    cpu->mwrite(cpu, a, cpu->A);
+    TSTATE(cpu,5);
+}
+
+static void I_SLO_ZPX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPX(cpu);
+    b = cpu->mread(cpu, a);
+    SLOMACRO(cpu, b);
+    cpu->mwrite(cpu, a, cpu->A);
+    TSTATE(cpu,6);
+}
+
+static void I_SRE_ABS(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHW(cpu);
+    b = cpu->mread(cpu, a);
+    SREMACRO(cpu, b);
+    cpu->mwrite(cpu, a, cpu->A);
+    TSTATE(cpu,6);
+}
+
+static void I_SRE_ABY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABY(cpu);
+    b = cpu->mread(cpu, a);
+    SREMACRO(cpu, b);
+    cpu->mwrite(cpu, a, cpu->A);
+    TSTATE(cpu,6);
+}
+
+static void I_SRE_ABX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ABX(cpu);
+    b = cpu->mread(cpu, a);
+    SREMACRO(cpu, b);
+    cpu->mwrite(cpu, a, cpu->A);
+    TSTATE(cpu,6);
+}
+
+static void I_SRE_IX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IX(cpu);
+    b = cpu->mread(cpu, a);
+    SREMACRO(cpu, b);
+    cpu->mwrite(cpu, a, cpu->A);
+    TSTATE(cpu,8);
+}
+
+static void I_SRE_IY(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_IY(cpu);
+    b = cpu->mread(cpu, a);
+    SREMACRO(cpu, b);
+    cpu->mwrite(cpu, a, cpu->A);
+    TSTATE(cpu,8);
+}
+
+static void I_SRE_ZP(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = FETCHB(cpu);
+    b = cpu->mread(cpu, a);
+    SREMACRO(cpu, b);
+    cpu->mwrite(cpu, a, cpu->A);
+    TSTATE(cpu,5);
+}
+
+static void I_SRE_ZPX(C6502 *cpu)
+{
+    C6502Word a;
+    C6502Byte b;
+
+    a = GET_ZPX(cpu);
+    b = cpu->mread(cpu, a);
+    SREMACRO(cpu, b);
+    cpu->mwrite(cpu, a, cpu->A);
+    TSTATE(cpu,6);
+}
+
+
+
+/* ---------------------------------------- OPCODE TABLE
 */
-static OpcodeFunc	opcode_table[256];
+static OpcodeFunc	opcode_table[256] = 
+{
+/* 0x00 - 0x03 */    BRK,	ORA_IX,		I_JAM,		I_SLO_IX,
+/* 0x04 - 0x07 */    I_NOP,	ORA_ZP,		ASL_ZP,		I_SLO_ZP,
+/* 0x08 - 0x0b */    PHP,	ORA_IMM,	ASL_ACC,	I_ANC_IMM,
+/* 0x0c - 0x0f */    I_NOP,	ORA_ABS,	ASL_ABS,	I_SLO_ABS,
+
+/* 0x10 - 0x13 */    BPL,	ORA_IY,		I_JAM,		I_SLO_IY,
+/* 0x14 - 0x17 */    I_NOP,	ORA_ZPX,	ASL_ZPX,	I_SLO_ZPX,
+/* 0x18 - 0x1b */    CLC,	ORA_ABY,	I_NOP,		I_SLO_ABY,
+/* 0x1c - 0x1f */    I_NOP,	ORA_ABX,	ASL_ABX,	I_SLO_ABX,
+
+/* 0x20 - 0x23 */    JSR,	AND_IX,		I_JAM,		I_RLA_IX,
+/* 0x24 - 0x27 */    BIT_ZP,	AND_ZP,		ROL_ZP,		I_RLA_ZP,
+/* 0x28 - 0x2b */    PLP,	AND_IMM,	ROL_ACC,	I_ANC_IMM,
+/* 0x2c - 0x2f */    BIT_ABS,	AND_ABS,	ROL_ABS,	I_RLA_ABS,
+
+/* 0x30 - 0x33 */    BMI,	AND_IY,		I_JAM,		I_RLA_IY,
+/* 0x34 - 0x37 */    I_NOP,	AND_ZPX,	ROL_ZPX,	I_RLA_ZPX,
+/* 0x38 - 0x3b */    SEC,	AND_ABY,	I_NOP,		I_RLA_ABY,
+/* 0x3c - 0x3f */    I_NOP,	AND_ABX,	ROL_ABX,	I_RLA_ABX,
+
+/* 0x40 - 0x43 */    RTI,	EOR_IX,		I_JAM,		I_SRE_IX,
+/* 0x44 - 0x47 */    I_NOP,	EOR_ZP,		LSR_ZP,		I_SRE_ZP,
+/* 0x48 - 0x4b */    PHA,	EOR_IMM,	LSR_ACC,	I_ASR_IMM,
+/* 0x4c - 0x4f */    JMP_ABS,	EOR_ABS,	LSR_ABS,	I_SRE_ABS,
+
+/* 0x50 - 0x53 */    BVC,	EOR_IY,		I_JAM,		I_SRE_IY,
+/* 0x54 - 0x57 */    I_NOP,	EOR_ZPX,	LSR_ZPX,	I_SRE_ZPX,
+/* 0x58 - 0x5b */    CLI,	EOR_ABY,	I_NOP,		I_SRE_ABY,
+/* 0x5c - 0x5f */    I_NOP,	EOR_ABX,	LSR_ABX,	I_SRE_ABX,
+
+/* 0x60 - 0x63 */    RTS,	ADC_IX,		I_JAM,		I_RRA_IX,
+/* 0x64 - 0x67 */    I_NOP,	ADC_ZP,		ROR_ZP,		I_RRA_ZP,
+/* 0x68 - 0x6b */    PLA,	ADC_IMM,	ROR_ACC,	I_ARR_IMM,
+/* 0x6c - 0x6f */    JMP_IND,	ADC_ABS,	ROR_ABS,	I_RRA_ABS,
+
+/* 0x70 - 0x73 */    BVS,	ADC_IY,		I_JAM,		I_RRA_IY,
+/* 0x74 - 0x77 */    I_NOP,	ADC_ZPX,	ROR_ZPX,	I_RRA_ZPX,
+/* 0x78 - 0x7b */    SEI,	ADC_ABY,	I_NOP,		I_RRA_ABY,
+/* 0x7c - 0x7f */    I_NOP,	ADC_ABX,	ROR_ABX,	I_RRA_ABX,
+
+/* 0x80 - 0x83 */    I_NOP,	STA_IX,		I_NOP,		I_SAX_IX,
+/* 0x84 - 0x87 */    STY_ZP,	STA_ZP,		STX_ZP,		I_SAX_ZP,
+/* 0x88 - 0x8b */    DEY,	I_NOP,		TXA,		I_ANE_IMM,
+/* 0x8c - 0x8f */    STY_ABS,	STA_ABS,	STX_ABS,	I_SAX_ABS,
+
+/* 0x90 - 0x93 */    BCC,	STA_IY,		I_JAM,		I_SHA_IY,
+/* 0x94 - 0x97 */    STY_ZPX,	STA_ZPX,	STX_ZPY,	I_SAX_ZPY,
+/* 0x98 - 0x9b */    TYA,	STA_ABY,	TXS,		I_SHS_ABY,
+/* 0x9c - 0x9f */    I_SHY_ABX,	STA_ABX,	I_SHX_ABY,	I_SHA_ABY,
+
+/* 0xa0 - 0xa3 */    LDY_IMM,	LDA_IX,		LDX_IMM,	I_LAX_IX,
+/* 0xa4 - 0xa7 */    LDY_ZP,	LDA_ZP,		LDX_ZP,		I_LAX_ZP,
+/* 0xa8 - 0xab */    TAY,	LDA_IMM,	TAX,		I_LXA_IMM,
+/* 0xac - 0xaf */    LDY_ABS,	LDA_ABS,	LDX_ABS,	I_LAX_ABS,
+
+/* 0xb0 - 0xb3 */    BCS,	LDA_IY,		I_JAM,		I_LAX_IY,
+/* 0xb4 - 0xb7 */    LDY_ZPX,	LDA_ZPX,	LDX_ZPY,	I_LAX_ZPY,
+/* 0xb8 - 0xbb */    CLV,	LDA_ABY,	TSX,		I_LAS_ABY,
+/* 0xbc - 0xbf */    LDY_ABX,	LDA_ABX,	LDX_ABY,	I_LAX_ABY,
+
+/* 0xc0 - 0xc3 */    CPY_IMM,	CMP_IX,		I_NOP,		I_DCP_IX,
+/* 0xc4 - 0xc7 */    CPY_ZP,	CMP_ZP,		DEC_ZP,		I_DCP_ZP,
+/* 0xc8 - 0xcb */    INY,	CMP_IMM,	DEX,		I_SBX_IMM,
+/* 0xcc - 0xcf */    CPY_ABS,	CMP_ABS,	DEC_ABS,	I_DCP_ABS,
+
+/* 0xd0 - 0xd3 */    BNE,	CMP_IY,		I_JAM,		I_DCP_IY,
+/* 0xd4 - 0xd7 */    I_NOP,	CMP_ZPX,	DEC_ZPX,	I_DCP_ZPX,
+/* 0xd8 - 0xdb */    CLD,	CMP_ABY,	I_NOP,		I_DCP_ABY,
+/* 0xdc - 0xdf */    I_NOP,	CMP_ABX,	DEC_ABX,	I_DCP_ABX,
+
+/* 0xe0 - 0xe3 */    CPX_IMM,	SBC_IX,		I_NOP,		I_ISB_IX,
+/* 0xe4 - 0xe7 */    CPX_ZP,	SBC_ZP,		INC_ZP,		I_ISB_ZP,
+/* 0xe8 - 0xeb */    INX,	SBC_IMM,	NOP,		I_SBC_IMM,
+/* 0xec - 0xef */    CPX_ABS,	SBC_ABS,	INC_ABS,	I_ISB_ABS,
+
+/* 0xf0 - 0xf3 */    BEQ,	SBC_IY,		I_JAM,		I_ISB_IY,
+/* 0xf4 - 0xf7 */    I_NOP,	SBC_ZPX,	INC_ZPX,	I_ISB_ZPX,
+/* 0xf8 - 0xfb */    SED,	SBC_ABY,	I_NOP,		I_ISB_ABY,
+/* 0xfc - 0xff */    I_NOP,	SBC_ABX,	INC_ABX,	I_ISB_ABX,
+};
 
 
 /* ---------------------------------------- PRIVATE FUNCTIONS
@@ -912,15 +3343,15 @@ void C6502Reset(C6502 *cpu)
     cpu->timer[e6502_TIMER_2] = 0;
     cpu->timer[e6502_TIMER_3] = 0;
 
-    cpu->PC = cpu->mread(cpu, 0xfffc) | (C6502Word)cpu->mread(cpu, 0xfffd) << 8;
+    cpu->PC = PEEKW(cpu, RESETVEC);
 
-    /* The values are actually largely random, except for I being set.
+    /* The values are meant to be largely random, except for I being set.
     */
     cpu->A = 0;
     cpu->X = 0;
     cpu->Y = 0;
-    cpu->SP = 0xff;
-    cpu->SR = e6502_InterruptDisable;
+    cpu->S = 0xff;
+    cpu->P = e6502_InterruptDisable;
 
     cpu->raise = FALSE;
     cpu->nmi = FALSE;
@@ -1021,6 +3452,8 @@ int C6502SingleStep(C6502 *cpu)
 
     opcode = cpu->mread(cpu, cpu->PC++);
 
+    opcode_table[opcode](cpu);
+
     return cpu->last_cb;
 }
 
@@ -1103,8 +3536,8 @@ void C6502GetState(C6502 *cpu, C6502State *state)
     state->A = cpu->A;
     state->X = cpu->X;
     state->Y = cpu->Y;
-    state->SP = cpu->SP;
-    state->SR = cpu->SR;
+    state->S = cpu->S;
+    state->P = cpu->P;
     state->cycles = cpu->cycles;
 }
 
@@ -1115,7 +3548,7 @@ void C6502SetState(C6502 *cpu, const C6502State *state)
     cpu->A = state->A;
     cpu->X = state->X;
     cpu->Y = state->Y;
-    cpu->SP = state->SP;
-    cpu->SR = state->SR;
+    cpu->S = state->S;
+    cpu->P = state->P;
     cpu->cycles = state->cycles;
 }

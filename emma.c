@@ -196,7 +196,7 @@ static const int ToHex(char c)
 static const char *FlagString(C6502Byte flag)
 {
     static char s[]="76543210";
-    static char c[]="N65ODIZC";
+    static char c[]="NO5BDIZC";
     int f;
 
     for(f=0;f<8;f++)
@@ -215,8 +215,8 @@ static void DisplayState(void)
 
     C6502GetState(cpu, &state);
 
-    Log("A=%2.2x  SR=%s ", state.A, FlagString(state.SR));
-    Log("X=%2.2x  Y=%2.2x\n",state.X, state.Y);
+    Log("A=%2.2x  P=%s ", state.A, FlagString(state.P));
+    Log("X=%2.2x  Y=%2.2x  S=%2.2x\n",state.X, state.Y, state.S);
     Log("%s\n",Disassemble(&state.PC));
 }
 
@@ -252,10 +252,14 @@ static int Expand(void *client, const char *p, long *res)
     	*res=state.X;
     else if (StrEq(p,"Y"))
     	*res=state.Y;
+    else if (StrEq(p,"S"))
+    	*res=state.S;
+    else if (StrEq(p,"P"))
+    	*res=state.P;
     else if (StrEq(p,"SP"))
-    	*res=state.SP;
+    	*res=state.S;
     else if (StrEq(p,"SR"))
-    	*res=state.SR;
+    	*res=state.P;
     else if (p[0]=='@')
     {
 	C6502Word n;
@@ -665,8 +669,8 @@ static void DoSetPC(int no, const char *arg[])
 
 	C6502GetState(cpu, &state);
 
-    	state.PC=MK(memory[0x100 + state.SP],memory[0x100 + state.SP - 1]);
-	state.SP-=2;
+    	state.PC=MK(memory[0x100 + state.S],memory[0x100 + state.S - 1]);
+	state.S-=2;
 
 	C6502SetState(cpu, &state);
 
@@ -958,29 +962,14 @@ static int IntCheck(C6502 *cpu, C6502Val v)
 
 	C6502GetState(cpu, &state);
 
-    	if (state.PC == 0x200b)
+    	if (state.PC == 0x2013)
 	{
-	    C6502Word addr;
-
-	    addr = (C6502Word)state.Y << 8 | state.X;
-
-	    while(memory[addr])
-	    {
-		Log("%c", memory[addr++]);
-	    }
-
-	    Log(": ");
-
-	    state.SR |= e6502_Carry;
-	}
-    	else if (state.PC == 0x2013)
-	{
-	    Log("FAILED\n");
-	    state.SR |= e6502_Carry;
+	    Log(" - FAILED\n");
+	    state.P |= e6502_Carry;
 	}
     	else if (state.PC == 0x201b)
 	{
-	    Log("PASSED\n");
+	    Log(" - PASSED\n");
 	}
 	else if (state.PC == 0x202b)
 	{
@@ -989,7 +978,7 @@ static int IntCheck(C6502 *cpu, C6502Val v)
 	}
     	else if (state.PC == 0x2033)
 	{
-	    putchar(state.A);
+	    Log("%c", state.A);
 	}
 
 	C6502SetState(cpu, &state);

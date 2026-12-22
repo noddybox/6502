@@ -62,13 +62,13 @@ typedef struct C6502 C6502;
 */
 typedef struct
 {
-    C6502Word		PC;
+    C6502Word		PC;	/* Program counter */
 
-    C6502Byte		A;
-    C6502Byte		X;
-    C6502Byte		Y;
-    C6502Byte		SP;
-    C6502Byte		SR;
+    C6502Byte		A;	/* Accumulator */
+    C6502Byte		X;	/* X index */
+    C6502Byte		Y;	/* Y index */
+    C6502Byte		P;	/* Processor status */
+    C6502Byte		S;	/* Stacvk pointer */
 
     C6502Val		cycles;
 } C6502State;
@@ -132,6 +132,7 @@ typedef enum
     e6502_Zero                  = 0x02,
     e6502_InterruptDisable      = 0x04,
     e6502_Decimal               = 0x08,
+    e6502_Break                 = 0x10,
     e6502_Overflow              = 0x40,
     e6502_Negative              = 0x80
 } C6502FlagRegister;

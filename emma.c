@@ -39,7 +39,7 @@
 
 #define HI(w)	((w)&0xff)
 #define LO(w)	(((w)&0xff00)>>8)
-#define MK(h,l)	(((C6502Word)(l))<<8|(h))
+#define MK(h,l)	(((C6502Word)(h))<<8|(l))
 
 /* ---------------------------------------- GLOBALS
 */
@@ -265,14 +265,15 @@ static int Expand(void *client, const char *p, long *res)
 	C6502Word n;
 
 	n=Address(p+1);
-	*res=memory[n];
+	*res=MK(memory[n+1],memory[n]);
+
     }
     else if (p[0]=='#')
     {
 	C6502Word n;
 
 	n=Address(p+1);
-	*res=MK(memory[n+1],memory[n]);
+	*res=memory[n];
     }
     else        /* Check for labels */
     {
@@ -978,14 +979,25 @@ static int IntCheck(C6502 *cpu, C6502Val v)
 
     if (test_mode)
     {
+	static int failed = FALSE;
 	C6502State state;
 
 	C6502GetState(cpu, &state);
 
-    	if (state.PC == 0x2013)
+    	if (state.PC == 0x200b)
+	{
+	    C6502Word addr = MK(state.Y, state.X);
+
+	    while(memory[addr])
+	    {
+	    	Log("%c", memory[addr]);
+		addr++;
+	    }
+	}
+    	else if (state.PC == 0x2013)
 	{
 	    Log(" - FAILED\n");
-	    state.P |= e6502_Carry;
+	    failed = TRUE;
 	}
     	else if (state.PC == 0x201b)
 	{
@@ -995,6 +1007,15 @@ static int IntCheck(C6502 *cpu, C6502Val v)
 	{
 	    Log("Tests finished\n");
 	    stop = TRUE;
+	}
+	else if (state.PC == 0x2023)
+	{
+	    if (failed)
+	    {
+		Log("Stopping on first failure\n");
+		stop = TRUE;
+		failed = FALSE;
+	    }
 	}
     	else if (state.PC == 0x2033)
 	{

@@ -257,7 +257,7 @@ static int Expand(void *client, const char *p, long *res)
     else if (StrEq(p,"P"))
     	*res=state.P;
     else if (StrEq(p,"SP"))
-    	*res=state.S;
+    	*res=state.S + 0x100;
     else if (StrEq(p,"SR"))
     	*res=state.P;
     else if (p[0]=='@')
@@ -325,7 +325,7 @@ static C6502Val Val(const char *p)
 
 static void DoHelp(int no, const char *arg[])
 {
-    Log("?              - help\n");
+    Log("?/help         - help\n");
     Log("RETURN         - Repeat last command if was d, x or n\n");
     Log("!cmd           - run shell cmd\n");
     Log(". file         - run commands from file\n");
@@ -336,18 +336,19 @@ static void DoHelp(int no, const char *arg[])
     Log("x [addr [len]] - dump from addr for len bytes\n");
     Log("D file         - set disassembly labels\n");
     Log("p [addr]       - Set PC to addr [pop PC from stack]\n");
-    Log("n              - Single step from current PC\n");
+    Log("s              - Single step from current PC\n");
+    Log("n              - Step over current instruction (ie. don't step into JSR)\n");
     Log("r [addr]       - Run from addr [current PC]\n");
     Log("u expr [addr]  - Run from addr [current PC] until expr is !0\n");
     Log("z              - Show C6502 state\n");
-    Log("s              - Toggle silent running\n");
+    Log("q              - Toggle silent running\n");
     Log("S              - Toggle single step\n");
     Log("w bottom top   - Set range of writable memory\n");
     Log("I T-state      - Raise an interrupt every T-state\n");
     Log("N              - Raise an NMI\n");
     Log("T              - Toggle memory tracing\n");
     Log("R              - Toggle test mode for running tests from test.dat\n");
-    Log("q              - quit\n");
+    Log("^D             - quit\n");
 }
 
 
@@ -661,6 +662,24 @@ static void DoStep(int no, const char *arg[])
 }
 
 
+static void DoStepOver(int no, const char *arg[])
+{
+    C6502Word next;
+
+    next = C6502PC(cpu);
+
+    C6502Disassemble(cpu, &next);
+
+    while (!stop && C6502PC(cpu) != next)
+    {
+    	C6502SingleStep(cpu);
+    }
+
+    DisplayState();
+    stop=FALSE;
+}
+
+
 static void DoSetPC(int no, const char *arg[])
 {
     if (no<2)
@@ -717,7 +736,7 @@ static void DoUntil(int no, const char *arg[])
 
     if (no>2)
     {
-	C6502SetPC(cpu, Address(arg[1]));
+	C6502SetPC(cpu, Address(arg[2]));
     }
 
     while(!stop)
@@ -846,6 +865,7 @@ static void Run(char *cmd)
     } cmd_table[]=
 	    {
 		{"?",	FALSE,	DoHelp},
+		{"help",FALSE,	DoHelp},
 		{".",	FALSE,	DoScript},
 		{">",	FALSE,	DoLog},
 		{"l",	FALSE,	DoLoad},
@@ -854,18 +874,18 @@ static void Run(char *cmd)
 		{"x",	TRUE,	DoDump},
 		{"D",	FALSE,	DoLabel},
 		{"p",	FALSE,	DoSetPC},
-		{"n",	TRUE,	DoStep},
+		{"n",	TRUE,	DoStepOver},
 		{"r",	FALSE,	DoRun},
 		{"u",	FALSE,	DoUntil},
 		{"z",	FALSE,	DoShow},
-		{"s",	FALSE,	DoSilent},
+		{"s",	TRUE,	DoStep},
 		{"S",	FALSE,	DoSingle},
 		{"w",	FALSE,	DoRange},
 		{"I",	FALSE,	DoIntRaise},
 		{"N",	FALSE,	DoNMIRaise},
 		{"T",	FALSE,	DoMemTrace},
 		{"R",	FALSE,  DoTestMode},
-		{"q",	FALSE,	DoQuit},
+		{"q",	FALSE,  DoSilent},
 		{NULL,	FALSE,	NULL}
 	    };
 
@@ -904,7 +924,7 @@ static void Run(char *cmd)
 	    int done=FALSE;
 
 	    for(f=0;!done && cmd_table[f].cmd;f++)
-		if (cmd_table[f].cmd[0]==arg[0][0])
+		if (strcmp(cmd_table[f].cmd, arg[0]) == 0)
 		{
 		    if (cmd_table[f].store)
 		    {

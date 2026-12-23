@@ -406,11 +406,11 @@ static C6502Byte	zs_table[256];
 			{						\
 			    if ((val) & 0x80)				\
 			    {						\
-			    	CLR(cpu->P, e6502_Negative);		\
+			    	SET(cpu->P, e6502_Negative);		\
 			    }						\
 			    else					\
 			    {						\
-			    	SET(cpu->P, e6502_Negative);		\
+			    	CLR(cpu->P, e6502_Negative);		\
 			    }						\
 			} while(0)
 
@@ -532,7 +532,7 @@ static C6502Byte	zs_table[256];
     {									\
 	SET_S(cpu, val);						\
 	SET_V(cpu, val&0x40);						\
-	SET_Z(cpu, cpu->A&val);						\
+	SET_Z(cpu, !(cpu->A&val));					\
     } while(0)
 
 
@@ -2426,6 +2426,25 @@ static void I_NOP(C6502 *cpu)
     TSTATE(cpu,2);
 }
 
+static void I_NOP_2(C6502 *cpu)
+{
+    FETCHB(cpu);
+
+    /* TODO: Not all are 2-cycles, it depends on addressing mode and values
+    */
+    TSTATE(cpu,2);
+}
+
+static void I_NOP_3(C6502 *cpu)
+{
+    FETCHB(cpu);
+    FETCHB(cpu);
+
+    /* TODO: Not all are 4-cycles, it depends on addressing mode and values
+    */
+    TSTATE(cpu,4);
+}
+
 static void I_ANC_IMM(C6502 *cpu)
 {
     C6502Byte b;
@@ -3177,14 +3196,14 @@ static void I_SRE_ZPX(C6502 *cpu)
 static OpcodeFunc	opcode_table[256] = 
 {
 /* 0x00 - 0x03 */    BRK,	ORA_IX,		I_JAM,		I_SLO_IX,
-/* 0x04 - 0x07 */    I_NOP,	ORA_ZP,		ASL_ZP,		I_SLO_ZP,
+/* 0x04 - 0x07 */    I_NOP_2,	ORA_ZP,		ASL_ZP,		I_SLO_ZP,
 /* 0x08 - 0x0b */    PHP,	ORA_IMM,	ASL_ACC,	I_ANC_IMM,
-/* 0x0c - 0x0f */    I_NOP,	ORA_ABS,	ASL_ABS,	I_SLO_ABS,
+/* 0x0c - 0x0f */    I_NOP_3,	ORA_ABS,	ASL_ABS,	I_SLO_ABS,
 
 /* 0x10 - 0x13 */    BPL,	ORA_IY,		I_JAM,		I_SLO_IY,
-/* 0x14 - 0x17 */    I_NOP,	ORA_ZPX,	ASL_ZPX,	I_SLO_ZPX,
+/* 0x14 - 0x17 */    I_NOP_2,	ORA_ZPX,	ASL_ZPX,	I_SLO_ZPX,
 /* 0x18 - 0x1b */    CLC,	ORA_ABY,	I_NOP,		I_SLO_ABY,
-/* 0x1c - 0x1f */    I_NOP,	ORA_ABX,	ASL_ABX,	I_SLO_ABX,
+/* 0x1c - 0x1f */    I_NOP_3,	ORA_ABX,	ASL_ABX,	I_SLO_ABX,
 
 /* 0x20 - 0x23 */    JSR,	AND_IX,		I_JAM,		I_RLA_IX,
 /* 0x24 - 0x27 */    BIT_ZP,	AND_ZP,		ROL_ZP,		I_RLA_ZP,
@@ -3192,33 +3211,33 @@ static OpcodeFunc	opcode_table[256] =
 /* 0x2c - 0x2f */    BIT_ABS,	AND_ABS,	ROL_ABS,	I_RLA_ABS,
 
 /* 0x30 - 0x33 */    BMI,	AND_IY,		I_JAM,		I_RLA_IY,
-/* 0x34 - 0x37 */    I_NOP,	AND_ZPX,	ROL_ZPX,	I_RLA_ZPX,
+/* 0x34 - 0x37 */    I_NOP_2,	AND_ZPX,	ROL_ZPX,	I_RLA_ZPX,
 /* 0x38 - 0x3b */    SEC,	AND_ABY,	I_NOP,		I_RLA_ABY,
-/* 0x3c - 0x3f */    I_NOP,	AND_ABX,	ROL_ABX,	I_RLA_ABX,
+/* 0x3c - 0x3f */    I_NOP_3,	AND_ABX,	ROL_ABX,	I_RLA_ABX,
 
 /* 0x40 - 0x43 */    RTI,	EOR_IX,		I_JAM,		I_SRE_IX,
-/* 0x44 - 0x47 */    I_NOP,	EOR_ZP,		LSR_ZP,		I_SRE_ZP,
+/* 0x44 - 0x47 */    I_NOP_2,	EOR_ZP,		LSR_ZP,		I_SRE_ZP,
 /* 0x48 - 0x4b */    PHA,	EOR_IMM,	LSR_ACC,	I_ASR_IMM,
 /* 0x4c - 0x4f */    JMP_ABS,	EOR_ABS,	LSR_ABS,	I_SRE_ABS,
 
 /* 0x50 - 0x53 */    BVC,	EOR_IY,		I_JAM,		I_SRE_IY,
-/* 0x54 - 0x57 */    I_NOP,	EOR_ZPX,	LSR_ZPX,	I_SRE_ZPX,
+/* 0x54 - 0x57 */    I_NOP_2,	EOR_ZPX,	LSR_ZPX,	I_SRE_ZPX,
 /* 0x58 - 0x5b */    CLI,	EOR_ABY,	I_NOP,		I_SRE_ABY,
-/* 0x5c - 0x5f */    I_NOP,	EOR_ABX,	LSR_ABX,	I_SRE_ABX,
+/* 0x5c - 0x5f */    I_NOP_3,	EOR_ABX,	LSR_ABX,	I_SRE_ABX,
 
 /* 0x60 - 0x63 */    RTS,	ADC_IX,		I_JAM,		I_RRA_IX,
-/* 0x64 - 0x67 */    I_NOP,	ADC_ZP,		ROR_ZP,		I_RRA_ZP,
+/* 0x64 - 0x67 */    I_NOP_2,	ADC_ZP,		ROR_ZP,		I_RRA_ZP,
 /* 0x68 - 0x6b */    PLA,	ADC_IMM,	ROR_ACC,	I_ARR_IMM,
 /* 0x6c - 0x6f */    JMP_IND,	ADC_ABS,	ROR_ABS,	I_RRA_ABS,
 
 /* 0x70 - 0x73 */    BVS,	ADC_IY,		I_JAM,		I_RRA_IY,
-/* 0x74 - 0x77 */    I_NOP,	ADC_ZPX,	ROR_ZPX,	I_RRA_ZPX,
+/* 0x74 - 0x77 */    I_NOP_2,	ADC_ZPX,	ROR_ZPX,	I_RRA_ZPX,
 /* 0x78 - 0x7b */    SEI,	ADC_ABY,	I_NOP,		I_RRA_ABY,
-/* 0x7c - 0x7f */    I_NOP,	ADC_ABX,	ROR_ABX,	I_RRA_ABX,
+/* 0x7c - 0x7f */    I_NOP_3,	ADC_ABX,	ROR_ABX,	I_RRA_ABX,
 
-/* 0x80 - 0x83 */    I_NOP,	STA_IX,		I_NOP,		I_SAX_IX,
+/* 0x80 - 0x83 */    I_NOP_2,	STA_IX,		I_NOP_2,	I_SAX_IX,
 /* 0x84 - 0x87 */    STY_ZP,	STA_ZP,		STX_ZP,		I_SAX_ZP,
-/* 0x88 - 0x8b */    DEY,	I_NOP,		TXA,		I_ANE_IMM,
+/* 0x88 - 0x8b */    DEY,	I_NOP_2,	TXA,		I_ANE_IMM,
 /* 0x8c - 0x8f */    STY_ABS,	STA_ABS,	STX_ABS,	I_SAX_ABS,
 
 /* 0x90 - 0x93 */    BCC,	STA_IY,		I_JAM,		I_SHA_IY,
@@ -3236,25 +3255,25 @@ static OpcodeFunc	opcode_table[256] =
 /* 0xb8 - 0xbb */    CLV,	LDA_ABY,	TSX,		I_LAS_ABY,
 /* 0xbc - 0xbf */    LDY_ABX,	LDA_ABX,	LDX_ABY,	I_LAX_ABY,
 
-/* 0xc0 - 0xc3 */    CPY_IMM,	CMP_IX,		I_NOP,		I_DCP_IX,
+/* 0xc0 - 0xc3 */    CPY_IMM,	CMP_IX,		I_NOP_2,	I_DCP_IX,
 /* 0xc4 - 0xc7 */    CPY_ZP,	CMP_ZP,		DEC_ZP,		I_DCP_ZP,
 /* 0xc8 - 0xcb */    INY,	CMP_IMM,	DEX,		I_SBX_IMM,
 /* 0xcc - 0xcf */    CPY_ABS,	CMP_ABS,	DEC_ABS,	I_DCP_ABS,
 
 /* 0xd0 - 0xd3 */    BNE,	CMP_IY,		I_JAM,		I_DCP_IY,
-/* 0xd4 - 0xd7 */    I_NOP,	CMP_ZPX,	DEC_ZPX,	I_DCP_ZPX,
+/* 0xd4 - 0xd7 */    I_NOP_2,	CMP_ZPX,	DEC_ZPX,	I_DCP_ZPX,
 /* 0xd8 - 0xdb */    CLD,	CMP_ABY,	I_NOP,		I_DCP_ABY,
-/* 0xdc - 0xdf */    I_NOP,	CMP_ABX,	DEC_ABX,	I_DCP_ABX,
+/* 0xdc - 0xdf */    I_NOP_3,	CMP_ABX,	DEC_ABX,	I_DCP_ABX,
 
-/* 0xe0 - 0xe3 */    CPX_IMM,	SBC_IX,		I_NOP,		I_ISB_IX,
+/* 0xe0 - 0xe3 */    CPX_IMM,	SBC_IX,		I_NOP_2,	I_ISB_IX,
 /* 0xe4 - 0xe7 */    CPX_ZP,	SBC_ZP,		INC_ZP,		I_ISB_ZP,
 /* 0xe8 - 0xeb */    INX,	SBC_IMM,	NOP,		I_SBC_IMM,
 /* 0xec - 0xef */    CPX_ABS,	SBC_ABS,	INC_ABS,	I_ISB_ABS,
 
 /* 0xf0 - 0xf3 */    BEQ,	SBC_IY,		I_JAM,		I_ISB_IY,
-/* 0xf4 - 0xf7 */    I_NOP,	SBC_ZPX,	INC_ZPX,	I_ISB_ZPX,
+/* 0xf4 - 0xf7 */    I_NOP_2,	SBC_ZPX,	INC_ZPX,	I_ISB_ZPX,
 /* 0xf8 - 0xfb */    SED,	SBC_ABY,	I_NOP,		I_ISB_ABY,
-/* 0xfc - 0xff */    I_NOP,	SBC_ABX,	INC_ABX,	I_ISB_ABX,
+/* 0xfc - 0xff */    I_NOP_3,	SBC_ABX,	INC_ABX,	I_ISB_ABX,
 };
 
 

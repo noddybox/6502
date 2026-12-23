@@ -979,6 +979,7 @@ static int IntCheck(C6502 *cpu, C6502Val v)
 
     if (test_mode)
     {
+	static char test[256];
 	static int failed = FALSE;
 	C6502State state;
 
@@ -987,26 +988,18 @@ static int IntCheck(C6502 *cpu, C6502Val v)
     	if (state.PC == 0x200b)
 	{
 	    C6502Word addr = MK(state.Y, state.X);
+	    int i = 0;
 
-	    while(memory[addr])
-	    {
-	    	Log("%c", memory[addr]);
-		addr++;
-	    }
+	    while(test[i++] = memory[addr++]);
 	}
     	else if (state.PC == 0x2013)
 	{
-	    Log(" - FAILED\n");
+	    Log("%s - FAILED\n", test);
 	    failed = TRUE;
 	}
     	else if (state.PC == 0x201b)
 	{
-	    Log(" - PASSED\n");
-	}
-	else if (state.PC == 0x202b)
-	{
-	    Log("Tests finished\n");
-	    stop = TRUE;
+	    Log("%s - PASSED\n", test);
 	}
 	else if (state.PC == 0x2023)
 	{
@@ -1016,6 +1009,11 @@ static int IntCheck(C6502 *cpu, C6502Val v)
 		stop = TRUE;
 		failed = FALSE;
 	    }
+	}
+	else if (state.PC == 0x202b)
+	{
+	    Log("Tests finished\n");
+	    stop = TRUE;
 	}
     	else if (state.PC == 0x2033)
 	{

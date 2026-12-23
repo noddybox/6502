@@ -390,15 +390,16 @@ static C6502Byte	zs_table[256];
 
 #define TSTATE(cpu,c)	cpu->cycles += c
 
-#define SET_Z(cpu, val)	do						\
+#define SET_Z(cpu, flag)						\
+			do						\
 			{						\
-			    if (val)					\
+			    if (flag)					\
 			    {						\
-			    	CLR(cpu->P, e6502_Zero);		\
+			    	SET(cpu->P, e6502_Zero);		\
 			    }						\
 			    else					\
 			    {						\
-			    	SET(cpu->P, e6502_Zero);		\
+			    	CLR(cpu->P, e6502_Zero);		\
 			    }						\
 			} while(0)
 

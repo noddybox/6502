@@ -349,7 +349,7 @@ static void DoHelp(int no, const char *arg[])
     Log("N              - Raise an NMI\n");
     Log("T              - Toggle memory tracing\n");
     Log("R              - Toggle test mode for running tests from test.dat\n");
-    Log("^D             - quit\n");
+    Log("^D/quit        - quit\n");
 }
 
 
@@ -887,6 +887,7 @@ static void Run(char *cmd)
 		{"T",	FALSE,	DoMemTrace},
 		{"R",	FALSE,  DoTestMode},
 		{"q",	FALSE,  DoSilent},
+		{"quit",FALSE,  DoQuit},
 		{NULL,	FALSE,	NULL}
 	    };
 
@@ -1071,6 +1072,11 @@ int main(int argc, char *argv[])
 	}
 
 	Run(buff);
+    }
+
+    if (log)
+    {
+    	fclose(log);
     }
 
     return EXIT_SUCCESS;

@@ -390,16 +390,16 @@ static C6502Byte	zs_table[256];
 
 #define TSTATE(cpu,c)	cpu->cycles += c
 
-#define SET_Z(cpu, flag)						\
+#define SET_Z(cpu, val)							\
 			do						\
 			{						\
-			    if (flag)					\
+			    if (val)					\
 			    {						\
-			    	SET(cpu->P, e6502_Zero);		\
+			    	CLR(cpu->P, e6502_Zero);		\
 			    }						\
 			    else					\
 			    {						\
-			    	CLR(cpu->P, e6502_Zero);		\
+			    	SET(cpu->P, e6502_Zero);		\
 			    }						\
 			} while(0)
 
@@ -533,7 +533,7 @@ static C6502Byte	zs_table[256];
     {									\
 	SET_S(cpu, val);						\
 	SET_V(cpu, val&0x40);						\
-	SET_Z(cpu, !(cpu->A&val));					\
+	SET_Z(cpu, cpu->A&val);						\
     } while(0)
 
 
@@ -728,7 +728,6 @@ static C6502Byte	zs_table[256];
 	    t2>>=1;							\
 									\
 	    SET_S(cpu, CARRY(cpu));					\
-	    SET_Z(cpu, !t2);						\
 	    SET_V(cpu, (t2^t1)&0x40);					\
 									\
 	    if (((t1&0xf)+(t1&0x1))>0x5)				\
@@ -743,18 +742,18 @@ static C6502Byte	zs_table[256];
 		SET_C(cpu, 0);						\
 									\
 	    cpu->A=t2;							\
+	    SETSZ(cpu, cpu->A);						\
 	}								\
 	else								\
 	{								\
 	    t1=t1|(CARRY(cpu)<<8);					\
 	    t1>>=1;							\
 									\
-	    SET_S(cpu, t1);						\
-	    SET_Z(cpu, t1);						\
 	    SET_C(cpu, t1&0x40);					\
 	    SET_V(cpu, (t1&0x40)^((t1&0x20)<<1));			\
 									\
 	    cpu->A=t1;							\
+	    SETSZ(cpu, cpu->A);						\
 	}								\
     } while(0)
 

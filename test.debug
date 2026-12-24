@@ -1,0 +1,7 @@
+R
+l test.dat 0x2000
+> log.txt
+T
+q
+u pc==0x2013 0x2000
+quit

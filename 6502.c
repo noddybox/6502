@@ -1230,7 +1230,7 @@ static void BRK(C6502 *cpu)
 
     PUSH(cpu, cpu->PC>>8);
     PUSH(cpu, cpu->PC&0xff);
-    PUSH(cpu, cpu->P & e6502_Break);
+    PUSH(cpu, cpu->P | e6502_Break);
     SET(cpu->P, e6502_InterruptDisable);
     CLR(cpu->P, e6502_Decimal);
     cpu->PC = PEEKW(cpu, IRQVEC);
@@ -1997,7 +1997,7 @@ static void PHA(C6502 *cpu)
 
 static void PHP(C6502 *cpu)
 {
-    PUSH(cpu, cpu->P);
+    PUSH(cpu, cpu->P | e6502_Break);
     TSTATE(cpu,3);
 }
 

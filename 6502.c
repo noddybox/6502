@@ -1228,6 +1228,7 @@ static void BRK(C6502 *cpu)
 {
     CALLBACK(cpu, e6502_BRK, cpu->cycles);
 
+    cpu->PC++;
     PUSH(cpu, cpu->PC>>8);
     PUSH(cpu, cpu->PC&0xff);
     PUSH(cpu, cpu->P | e6502_Break);

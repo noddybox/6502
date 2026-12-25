@@ -1,8 +1,0 @@
-R
-D test.labels
-l test.dat 0x2000
-> log.txt
-T
-q
-u pc==test_fail 0x2000
-quit

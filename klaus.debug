@@ -1,0 +1,7 @@
+K
+l 6502_functional_test.bin 0
+T
+q
+> log.txt
+r 0x400
+quit

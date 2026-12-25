@@ -61,7 +61,7 @@ static C6502Label	*label=NULL;
 
 static FILE		*log=NULL;
 
-static int		test_mode = FALSE;
+static int		klaus_mode = FALSE;
 
 
 /* ---------------------------------------- PROTOS
@@ -348,7 +348,7 @@ static void DoHelp(int no, const char *arg[])
     Log("I T-state      - Raise an interrupt every T-state\n");
     Log("N              - Raise an NMI\n");
     Log("T              - Toggle memory tracing\n");
-    Log("R              - Toggle test mode for running tests from test.dat\n");
+    Log("K              - Toggle traps for running Klaus Dormann's tests\n");
     Log("^D/quit        - quit\n");
 }
 
@@ -846,10 +846,10 @@ static void DoMemTrace(int no, const char *arg[])
 }
 
 
-static void DoTestMode(int no, const char *arg[])
+static void DoKlausMode(int no, const char *arg[])
 {
-    test_mode = !test_mode;
-    Log("test.dat callback mode: %s\n", test_mode ? "ON":"OFF");
+    klaus_mode = !klaus_mode;
+    Log("Klaus test mode: %s\n", klaus_mode ? "ON":"OFF");
 }
 
 
@@ -889,7 +889,7 @@ static void Run(char *cmd)
 		{"I",	FALSE,	DoIntRaise},
 		{"N",	FALSE,	DoNMIRaise},
 		{"T",	FALSE,	DoMemTrace},
-		{"R",	FALSE,  DoTestMode},
+		{"K",	FALSE,  DoKlausMode},
 		{"q",	FALSE,  DoSilent},
 		{"quit",FALSE,  DoQuit},
 		{NULL,	FALSE,	NULL}
@@ -982,50 +982,30 @@ static int IntCheck(C6502 *cpu, C6502Val v)
 	C6502ResetCycles(cpu,v-int_raise);
     }
 
-    if (test_mode)
+    if (klaus_mode)
     {
-	static char test[256];
-	static int failed = FALSE;
+    	static C6502Word last_pc;
+
 	C6502State state;
 
 	C6502GetState(cpu, &state);
 
-    	if (state.PC == 0x200b)
+    	if (state.PC == last_pc)
 	{
-	    C6502Word addr = MK(state.Y, state.X);
-	    int i = 0;
-
-	    while(test[i++] = memory[addr++]);
-	}
-    	else if (state.PC == 0x2013)
-	{
-	    Log("%s - FAILED\n", test);
-	    failed = TRUE;
-	}
-    	else if (state.PC == 0x201b)
-	{
-	    Log("%s - PASSED\n", test);
-	}
-	else if (state.PC == 0x2023)
-	{
-	    if (failed)
+	    if (state.PC == 0x3469)
 	    {
-		Log("Stopping on first failure\n");
+	    	Log("Tests passed\n");
 		stop = TRUE;
-		failed = FALSE;
+	    }
+	    else
+	    {
+	    	Log("FAILED - $%04X (A=%02X X=%02X Y=%02X S=%02X P=%02X)\n",
+		       state.PC, state.A, state.X, state.Y, state.S, state.P);
+		stop = TRUE;
 	    }
 	}
-	else if (state.PC == 0x202b)
-	{
-	    Log("Tests finished\n");
-	    stop = TRUE;
-	}
-    	else if (state.PC == 0x2033)
-	{
-	    Log("%c", state.A);
-	}
 
-	C6502SetState(cpu, &state);
+	last_pc = state.PC;
     }
 
     return TRUE;

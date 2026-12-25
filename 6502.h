@@ -128,13 +128,14 @@ typedef enum
 */
 typedef enum
 {
-    e6502_Carry                 = 0x01,
-    e6502_Zero                  = 0x02,
-    e6502_InterruptDisable      = 0x04,
-    e6502_Decimal               = 0x08,
-    e6502_Break                 = 0x10,
-    e6502_Overflow              = 0x40,
-    e6502_Negative              = 0x80
+    e6502_Carry			= 0x01,
+    e6502_Zero			= 0x02,
+    e6502_InterruptDisable	= 0x04,
+    e6502_Decimal		= 0x08,
+    e6502_Break			= 0x10,
+    e6502_Flag5			= 0x20,
+    e6502_Overflow		= 0x40,
+    e6502_Negative		= 0x80
 } C6502FlagRegister;
 
 

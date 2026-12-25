@@ -2010,7 +2010,7 @@ static void PLA(C6502 *cpu)
 
 static void PLP(C6502 *cpu)
 {
-    cpu->P = POP(cpu);
+    cpu->P = POP(cpu) & ~e6502_Break | e6502_Flag5;
     TSTATE(cpu,3);
 }
 
@@ -2124,7 +2124,7 @@ static void ROR_ZPX(C6502 *cpu)
 
 static void RTI(C6502 *cpu)
 {
-    cpu->P = POP(cpu);
+    cpu->P = POP(cpu) & ~(e6502_Break | e6502_Flag5);
     cpu->PC = (C6502Word)POP(cpu);
     cpu->PC += (C6502Word)POP(cpu)<<8;
     TSTATE(cpu,6);
@@ -3434,7 +3434,7 @@ void C6502Reset(C6502 *cpu)
     cpu->X = 0;
     cpu->Y = 0;
     cpu->S = 0xff;
-    cpu->P = e6502_InterruptDisable;
+    cpu->P = e6502_InterruptDisable | e6502_Flag5;
 
     cpu->raise = FALSE;
     cpu->nmi = FALSE;
@@ -3664,6 +3664,6 @@ void C6502SetState(C6502 *cpu, const C6502State *state)
     cpu->X = state->X;
     cpu->Y = state->Y;
     cpu->S = state->S;
-    cpu->P = state->P;
+    cpu->P = state->P & ~(e6502_Break | e6502_Flag5);
     cpu->cycles = state->cycles;
 }

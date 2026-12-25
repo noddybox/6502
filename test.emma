@@ -1,3 +1,0 @@
-R
-l test.dat 0x2000
-r 0x2000

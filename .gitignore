@@ -1,3 +1,4 @@
 emma
 *.o
+core
 log.txt

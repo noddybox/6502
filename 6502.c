@@ -97,277 +97,277 @@ typedef	void		(*OpcodeFunc)(C6502 *cpu);
 
 static DisassemblyOpcode disassembly_opcode[256] =
 {
-    {/* 00 */   "$%4.4x: brk",                  eImplied},
-    {/* 01 */   "$%4.4x: ora ($%2.2x,x)",       eByte},
-    {/* 02 */   "$%4.4x: jam",                  eImplied},
-    {/* 03 */   "$%4.4x: slo ($%2.2x,x)",       eByte},
-    {/* 04 */   "$%4.4x: nop $%2.2x",           eByte},
-    {/* 05 */   "$%4.4x: ora $%2.2x",           eByte},
-    {/* 06 */   "$%4.4x: asl $%2.2x",           eByte},
-    {/* 07 */   "$%4.4x: slo $%2.2x",           eByte},
-    {/* 08 */   "$%4.4x: php",                  eImplied},
-    {/* 09 */   "$%4.4x: ora #$%2.2x",          eByte},
-    {/* 0a */   "$%4.4x: asl a",                eImplied},
-    {/* 0b */   "$%4.4x: anc #$%2.2x",          eByte},
-    {/* 0c */   "$%4.4x: nop $%4.4x",           eWord},
-    {/* 0d */   "$%4.4x: ora $%4.4x",           eWord},
-    {/* 0e */   "$%4.4x: asl $%4.4x",           eWord},
-    {/* 0f */   "$%4.4x: slo $%4.4x",           eWord},
+    {/* 00 */   "brk",                  eImplied},
+    {/* 01 */   "ora ($%2.2x,x)",       eByte},
+    {/* 02 */   "jam",                  eImplied},
+    {/* 03 */   "slo ($%2.2x,x)",       eByte},
+    {/* 04 */   "nop $%2.2x",           eByte},
+    {/* 05 */   "ora $%2.2x",           eByte},
+    {/* 06 */   "asl $%2.2x",           eByte},
+    {/* 07 */   "slo $%2.2x",           eByte},
+    {/* 08 */   "php",                  eImplied},
+    {/* 09 */   "ora #$%2.2x",          eByte},
+    {/* 0a */   "asl a",                eImplied},
+    {/* 0b */   "anc #$%2.2x",          eByte},
+    {/* 0c */   "nop $%4.4x",           eWord},
+    {/* 0d */   "ora $%4.4x",           eWord},
+    {/* 0e */   "asl $%4.4x",           eWord},
+    {/* 0f */   "slo $%4.4x",           eWord},
 
-    {/* 10 */   "$%4.4x: bpl $%4.4x",           eRelative},
-    {/* 11 */   "$%4.4x: ora ($%2.2x),y",       eByte},
-    {/* 12 */   "$%4.4x: jam",                  eImplied},
-    {/* 13 */   "$%4.4x: slo ($%2.2x),y",       eByte},
-    {/* 14 */   "$%4.4x: nop $%2.2x,x",         eByte},
-    {/* 15 */   "$%4.4x: ora $%2.2x,x",         eByte},
-    {/* 16 */   "$%4.4x: asl $%2.2x,x",         eByte},
-    {/* 17 */   "$%4.4x: slo $%2.2x,x",         eByte},
-    {/* 18 */   "$%4.4x: clc",                  eImplied},
-    {/* 19 */   "$%4.4x: ora $%4.4x,y",         eWord},
-    {/* 1a */   "$%4.4x: nop",                  eImplied},
-    {/* 1b */   "$%4.4x: slo $%4.4x,y",         eWord},
-    {/* 1c */   "$%4.4x: nop $%4.4x,x",         eWord},
-    {/* 1d */   "$%4.4x: ora $%4.4x,x",         eWord},
-    {/* 1e */   "$%4.4x: asl $%4.4x,x",         eWord},
-    {/* 1f */   "$%4.4x: slo $%4.4x,x",         eWord},
+    {/* 10 */   "bpl $%4.4x",           eRelative},
+    {/* 11 */   "ora ($%2.2x),y",       eByte},
+    {/* 12 */   "jam",                  eImplied},
+    {/* 13 */   "slo ($%2.2x),y",       eByte},
+    {/* 14 */   "nop $%2.2x,x",         eByte},
+    {/* 15 */   "ora $%2.2x,x",         eByte},
+    {/* 16 */   "asl $%2.2x,x",         eByte},
+    {/* 17 */   "slo $%2.2x,x",         eByte},
+    {/* 18 */   "clc",                  eImplied},
+    {/* 19 */   "ora $%4.4x,y",         eWord},
+    {/* 1a */   "nop",                  eImplied},
+    {/* 1b */   "slo $%4.4x,y",         eWord},
+    {/* 1c */   "nop $%4.4x,x",         eWord},
+    {/* 1d */   "ora $%4.4x,x",         eWord},
+    {/* 1e */   "asl $%4.4x,x",         eWord},
+    {/* 1f */   "slo $%4.4x,x",         eWord},
 
-    {/* 20 */   "$%4.4x: jsr $%4.4x",           eWord},
-    {/* 21 */   "$%4.4x: and ($%2.2x,x)",       eByte},
-    {/* 22 */   "$%4.4x: jam",                  eImplied},
-    {/* 23 */   "$%4.4x: rla ($%2.2x,x)",       eByte},
-    {/* 24 */   "$%4.4x: bit $%2.2x",           eByte},
-    {/* 25 */   "$%4.4x: and $%2.2x",           eByte},
-    {/* 26 */   "$%4.4x: rol $%2.2x",           eByte},
-    {/* 27 */   "$%4.4x: rla $%2.2x",           eByte},
-    {/* 28 */   "$%4.4x: plp",                  eImplied},
-    {/* 29 */   "$%4.4x: and #$%2.2x",          eByte},
-    {/* 2a */   "$%4.4x: rol a",                eImplied},
-    {/* 2b */   "$%4.4x: anc2 #$%2.2x",         eByte},
-    {/* 2c */   "$%4.4x: bit $%4.4x",           eWord},
-    {/* 2d */   "$%4.4x: and $%4.4x",           eWord},
-    {/* 2e */   "$%4.4x: rol $%4.4x",           eWord},
-    {/* 2f */   "$%4.4x: rla $%4.4x",           eWord},
+    {/* 20 */   "jsr $%4.4x",           eWord},
+    {/* 21 */   "and ($%2.2x,x)",       eByte},
+    {/* 22 */   "jam",                  eImplied},
+    {/* 23 */   "rla ($%2.2x,x)",       eByte},
+    {/* 24 */   "bit $%2.2x",           eByte},
+    {/* 25 */   "and $%2.2x",           eByte},
+    {/* 26 */   "rol $%2.2x",           eByte},
+    {/* 27 */   "rla $%2.2x",           eByte},
+    {/* 28 */   "plp",                  eImplied},
+    {/* 29 */   "and #$%2.2x",          eByte},
+    {/* 2a */   "rol a",                eImplied},
+    {/* 2b */   "anc2 #$%2.2x",         eByte},
+    {/* 2c */   "bit $%4.4x",           eWord},
+    {/* 2d */   "and $%4.4x",           eWord},
+    {/* 2e */   "rol $%4.4x",           eWord},
+    {/* 2f */   "rla $%4.4x",           eWord},
 
-    {/* 30 */   "$%4.4x: bmi $%4.4x",           eRelative},
-    {/* 31 */   "$%4.4x: and ($%2.2x),y",       eByte},
-    {/* 32 */   "$%4.4x: jam",                  eImplied},
-    {/* 33 */   "$%4.4x: rla ($%2.2x),y",       eByte},
-    {/* 34 */   "$%4.4x: nop $%2.2x,x",         eByte},
-    {/* 35 */   "$%4.4x: and $%2.2x,x",         eByte},
-    {/* 36 */   "$%4.4x: rol $%2.2x,x",         eByte},
-    {/* 37 */   "$%4.4x: rla $%2.2x,x",         eByte},
-    {/* 38 */   "$%4.4x: sec",                  eImplied},
-    {/* 39 */   "$%4.4x: and $%4.4x,y",         eWord},
-    {/* 3a */   "$%4.4x: nop",                  eImplied},
-    {/* 3b */   "$%4.4x: rla $%4.4x,y",         eWord},
-    {/* 3c */   "$%4.4x: nop $%4.4x,x",         eWord},
-    {/* 3d */   "$%4.4x: and $%4.4x,x",         eWord},
-    {/* 3e */   "$%4.4x: rol $%4.4x,x",         eWord},
-    {/* 3f */   "$%4.4x: rla $%4.4x,x",         eWord},
+    {/* 30 */   "bmi $%4.4x",           eRelative},
+    {/* 31 */   "and ($%2.2x),y",       eByte},
+    {/* 32 */   "jam",                  eImplied},
+    {/* 33 */   "rla ($%2.2x),y",       eByte},
+    {/* 34 */   "nop $%2.2x,x",         eByte},
+    {/* 35 */   "and $%2.2x,x",         eByte},
+    {/* 36 */   "rol $%2.2x,x",         eByte},
+    {/* 37 */   "rla $%2.2x,x",         eByte},
+    {/* 38 */   "sec",                  eImplied},
+    {/* 39 */   "and $%4.4x,y",         eWord},
+    {/* 3a */   "nop",                  eImplied},
+    {/* 3b */   "rla $%4.4x,y",         eWord},
+    {/* 3c */   "nop $%4.4x,x",         eWord},
+    {/* 3d */   "and $%4.4x,x",         eWord},
+    {/* 3e */   "rol $%4.4x,x",         eWord},
+    {/* 3f */   "rla $%4.4x,x",         eWord},
 
-    {/* 40 */   "$%4.4x: rti",                  eImplied},
-    {/* 41 */   "$%4.4x: eor ($%2.2x,x)",       eByte},
-    {/* 42 */   "$%4.4x: jam",                  eImplied},
-    {/* 43 */   "$%4.4x: sre ($%2.2x,x)",       eByte},
-    {/* 44 */   "$%4.4x: nop $%2.2x",           eByte},
-    {/* 45 */   "$%4.4x: eor $%2.2x",           eByte},
-    {/* 46 */   "$%4.4x: lsr $%2.2x",           eByte},
-    {/* 47 */   "$%4.4x: sre $%2.2x",           eByte},
-    {/* 48 */   "$%4.4x: pha",                  eImplied},
-    {/* 49 */   "$%4.4x: eor #$%2.2x",          eByte},
-    {/* 4a */   "$%4.4x: lsr a",                eImplied},
-    {/* 4b */   "$%4.4x: alr #$%2.2x",          eByte},
-    {/* 4c */   "$%4.4x: jmp $%4.4x",           eWord},
-    {/* 4d */   "$%4.4x: eor $%4.4x",           eWord},
-    {/* 4e */   "$%4.4x: lsr $%4.4x",           eWord},
-    {/* 4f */   "$%4.4x: sre $%4.4x",           eWord},
+    {/* 40 */   "rti",                  eImplied},
+    {/* 41 */   "eor ($%2.2x,x)",       eByte},
+    {/* 42 */   "jam",                  eImplied},
+    {/* 43 */   "sre ($%2.2x,x)",       eByte},
+    {/* 44 */   "nop $%2.2x",           eByte},
+    {/* 45 */   "eor $%2.2x",           eByte},
+    {/* 46 */   "lsr $%2.2x",           eByte},
+    {/* 47 */   "sre $%2.2x",           eByte},
+    {/* 48 */   "pha",                  eImplied},
+    {/* 49 */   "eor #$%2.2x",          eByte},
+    {/* 4a */   "lsr a",                eImplied},
+    {/* 4b */   "alr #$%2.2x",          eByte},
+    {/* 4c */   "jmp $%4.4x",           eWord},
+    {/* 4d */   "eor $%4.4x",           eWord},
+    {/* 4e */   "lsr $%4.4x",           eWord},
+    {/* 4f */   "sre $%4.4x",           eWord},
 
-    {/* 50 */   "$%4.4x: bvc $%4.4x",           eRelative},
-    {/* 51 */   "$%4.4x: eor ($%2.2x),y",       eByte},
-    {/* 52 */   "$%4.4x: jam",                  eImplied},
-    {/* 53 */   "$%4.4x: sre ($%2.2x),y",       eByte},
-    {/* 54 */   "$%4.4x: nop $%2.2x,x",         eByte},
-    {/* 55 */   "$%4.4x: eor $%2.2x,x",         eByte},
-    {/* 56 */   "$%4.4x: lsr $%2.2x,x",         eByte},
-    {/* 57 */   "$%4.4x: sre $%2.2x,x",         eByte},
-    {/* 58 */   "$%4.4x: cli",                  eImplied},
-    {/* 59 */   "$%4.4x: eor $%4.4x,y",         eWord},
-    {/* 5a */   "$%4.4x: nop",                  eImplied},
-    {/* 5b */   "$%4.4x: sre $%4.4x,y",         eWord},
-    {/* 5c */   "$%4.4x: nop $%4.4x,x",         eWord},
-    {/* 5d */   "$%4.4x: eor $%4.4x,x",         eWord},
-    {/* 5e */   "$%4.4x: lsr $%4.4x,x",         eWord},
-    {/* 5f */   "$%4.4x: sre $%4.4x,x",         eWord},
+    {/* 50 */   "bvc $%4.4x",           eRelative},
+    {/* 51 */   "eor ($%2.2x),y",       eByte},
+    {/* 52 */   "jam",                  eImplied},
+    {/* 53 */   "sre ($%2.2x),y",       eByte},
+    {/* 54 */   "nop $%2.2x,x",         eByte},
+    {/* 55 */   "eor $%2.2x,x",         eByte},
+    {/* 56 */   "lsr $%2.2x,x",         eByte},
+    {/* 57 */   "sre $%2.2x,x",         eByte},
+    {/* 58 */   "cli",                  eImplied},
+    {/* 59 */   "eor $%4.4x,y",         eWord},
+    {/* 5a */   "nop",                  eImplied},
+    {/* 5b */   "sre $%4.4x,y",         eWord},
+    {/* 5c */   "nop $%4.4x,x",         eWord},
+    {/* 5d */   "eor $%4.4x,x",         eWord},
+    {/* 5e */   "lsr $%4.4x,x",         eWord},
+    {/* 5f */   "sre $%4.4x,x",         eWord},
 
-    {/* 60 */   "$%4.4x: rts",                  eImplied},
-    {/* 61 */   "$%4.4x: adc ($%2.2x,x)",       eByte},
-    {/* 62 */   "$%4.4x: jam",                  eImplied},
-    {/* 63 */   "$%4.4x: rra ($%2.2x,x)",       eByte},
-    {/* 64 */   "$%4.4x: nop $%2.2x",           eByte},
-    {/* 65 */   "$%4.4x: adc $%2.2x",           eByte},
-    {/* 66 */   "$%4.4x: ror $%2.2x",           eByte},
-    {/* 67 */   "$%4.4x: rra $%2.2x",           eByte},
-    {/* 68 */   "$%4.4x: pla",                  eImplied},
-    {/* 69 */   "$%4.4x: adc #$%2.2x",          eByte},
-    {/* 6a */   "$%4.4x: ror a",                eImplied},
-    {/* 6b */   "$%4.4x: arr #$%2.2x",          eByte},
-    {/* 6c */   "$%4.4x: jmp ($%4.4x)",         eWord},
-    {/* 6d */   "$%4.4x: adc $%4.4x",           eWord},
-    {/* 6e */   "$%4.4x: ror $%4.4x",           eWord},
-    {/* 6f */   "$%4.4x: rra $%4.4x",           eWord},
+    {/* 60 */   "rts",                  eImplied},
+    {/* 61 */   "adc ($%2.2x,x)",       eByte},
+    {/* 62 */   "jam",                  eImplied},
+    {/* 63 */   "rra ($%2.2x,x)",       eByte},
+    {/* 64 */   "nop $%2.2x",           eByte},
+    {/* 65 */   "adc $%2.2x",           eByte},
+    {/* 66 */   "ror $%2.2x",           eByte},
+    {/* 67 */   "rra $%2.2x",           eByte},
+    {/* 68 */   "pla",                  eImplied},
+    {/* 69 */   "adc #$%2.2x",          eByte},
+    {/* 6a */   "ror a",                eImplied},
+    {/* 6b */   "arr #$%2.2x",          eByte},
+    {/* 6c */   "jmp ($%4.4x)",         eWord},
+    {/* 6d */   "adc $%4.4x",           eWord},
+    {/* 6e */   "ror $%4.4x",           eWord},
+    {/* 6f */   "rra $%4.4x",           eWord},
 
-    {/* 70 */   "$%4.4x: bvs $%4.4x",           eRelative},
-    {/* 71 */   "$%4.4x: adc ($%2.2x),y",       eByte},
-    {/* 72 */   "$%4.4x: jam",                  eImplied},
-    {/* 73 */   "$%4.4x: rra ($%2.2x),y",       eByte},
-    {/* 74 */   "$%4.4x: nop $%2.2x,x",         eByte},
-    {/* 75 */   "$%4.4x: adc $%2.2x,x",         eByte},
-    {/* 76 */   "$%4.4x: ror $%2.2x,x",         eByte},
-    {/* 77 */   "$%4.4x: rra $%2.2x,x",         eByte},
-    {/* 78 */   "$%4.4x: sei",                  eImplied},
-    {/* 79 */   "$%4.4x: adc $%4.4x,y",         eWord},
-    {/* 7a */   "$%4.4x: nop",                  eImplied},
-    {/* 7b */   "$%4.4x: rra $%4.4x,y",         eWord},
-    {/* 7c */   "$%4.4x: nop $%4.4x,x",         eWord},
-    {/* 7d */   "$%4.4x: adc $%4.4x,x",         eWord},
-    {/* 7e */   "$%4.4x: ror $%4.4x,x",         eWord},
-    {/* 7f */   "$%4.4x: rra $%4.4x,x",         eWord},
+    {/* 70 */   "bvs $%4.4x",           eRelative},
+    {/* 71 */   "adc ($%2.2x),y",       eByte},
+    {/* 72 */   "jam",                  eImplied},
+    {/* 73 */   "rra ($%2.2x),y",       eByte},
+    {/* 74 */   "nop $%2.2x,x",         eByte},
+    {/* 75 */   "adc $%2.2x,x",         eByte},
+    {/* 76 */   "ror $%2.2x,x",         eByte},
+    {/* 77 */   "rra $%2.2x,x",         eByte},
+    {/* 78 */   "sei",                  eImplied},
+    {/* 79 */   "adc $%4.4x,y",         eWord},
+    {/* 7a */   "nop",                  eImplied},
+    {/* 7b */   "rra $%4.4x,y",         eWord},
+    {/* 7c */   "nop $%4.4x,x",         eWord},
+    {/* 7d */   "adc $%4.4x,x",         eWord},
+    {/* 7e */   "ror $%4.4x,x",         eWord},
+    {/* 7f */   "rra $%4.4x,x",         eWord},
 
-    {/* 80 */   "$%4.4x: nop #$%2.2x",          eByte},
-    {/* 81 */   "$%4.4x: sta ($%2.2x,x)",       eByte},
-    {/* 82 */   "$%4.4x: nop #$%2.2x",          eByte},
-    {/* 83 */   "$%4.4x: sax ($%2.2x,x)",       eByte},
-    {/* 84 */   "$%4.4x: sty $%2.2x",           eByte},
-    {/* 85 */   "$%4.4x: sta $%2.2x",           eByte},
-    {/* 86 */   "$%4.4x: stx $%2.2x",           eByte},
-    {/* 87 */   "$%4.4x: sax $%2.2x",           eByte},
-    {/* 88 */   "$%4.4x: dey",                  eImplied},
-    {/* 89 */   "$%4.4x: nop #$%2.2x",          eByte},
-    {/* 8a */   "$%4.4x: txa",                  eImplied},
-    {/* 8b */   "$%4.4x: ane #$%2.2x",          eByte},
-    {/* 8c */   "$%4.4x: sty $%4.4x",           eWord},
-    {/* 8d */   "$%4.4x: sta $%4.4x",           eWord},
-    {/* 8e */   "$%4.4x: stx $%4.4x",           eWord},
-    {/* 8f */   "$%4.4x: sax $%4.4x",           eWord},
+    {/* 80 */   "nop #$%2.2x",          eByte},
+    {/* 81 */   "sta ($%2.2x,x)",       eByte},
+    {/* 82 */   "nop #$%2.2x",          eByte},
+    {/* 83 */   "sax ($%2.2x,x)",       eByte},
+    {/* 84 */   "sty $%2.2x",           eByte},
+    {/* 85 */   "sta $%2.2x",           eByte},
+    {/* 86 */   "stx $%2.2x",           eByte},
+    {/* 87 */   "sax $%2.2x",           eByte},
+    {/* 88 */   "dey",                  eImplied},
+    {/* 89 */   "nop #$%2.2x",          eByte},
+    {/* 8a */   "txa",                  eImplied},
+    {/* 8b */   "ane #$%2.2x",          eByte},
+    {/* 8c */   "sty $%4.4x",           eWord},
+    {/* 8d */   "sta $%4.4x",           eWord},
+    {/* 8e */   "stx $%4.4x",           eWord},
+    {/* 8f */   "sax $%4.4x",           eWord},
 
-    {/* 90 */   "$%4.4x: bcc $%4.4x",           eRelative},
-    {/* 91 */   "$%4.4x: sta ($%2.2x),y",       eByte},
-    {/* 92 */   "$%4.4x: jam",                  eImplied},
-    {/* 93 */   "$%4.4x: sha ($%2.2x),y",       eByte},
-    {/* 94 */   "$%4.4x: sty $%2.2x,x",         eByte},
-    {/* 95 */   "$%4.4x: sta $%2.2x,x",         eByte},
-    {/* 96 */   "$%4.4x: stx $%2.2x,y",         eByte},
-    {/* 97 */   "$%4.4x: sax $%2.2x,y",         eByte},
-    {/* 98 */   "$%4.4x: tya",                  eImplied},
-    {/* 99 */   "$%4.4x: sta $%4.4x,y",         eWord},
-    {/* 9a */   "$%4.4x: txs",                  eImplied},
-    {/* 9b */   "$%4.4x: tas $%4.4x,y",         eWord},
-    {/* 9c */   "$%4.4x: shy $%4.4x,x",         eWord},
-    {/* 9d */   "$%4.4x: sta $%4.4x,x",         eWord},
-    {/* 9e */   "$%4.4x: shx $%4.4x,y",         eWord},
-    {/* 9f */   "$%4.4x: sha $%4.4x,y",         eWord},
+    {/* 90 */   "bcc $%4.4x",           eRelative},
+    {/* 91 */   "sta ($%2.2x),y",       eByte},
+    {/* 92 */   "jam",                  eImplied},
+    {/* 93 */   "sha ($%2.2x),y",       eByte},
+    {/* 94 */   "sty $%2.2x,x",         eByte},
+    {/* 95 */   "sta $%2.2x,x",         eByte},
+    {/* 96 */   "stx $%2.2x,y",         eByte},
+    {/* 97 */   "sax $%2.2x,y",         eByte},
+    {/* 98 */   "tya",                  eImplied},
+    {/* 99 */   "sta $%4.4x,y",         eWord},
+    {/* 9a */   "txs",                  eImplied},
+    {/* 9b */   "tas $%4.4x,y",         eWord},
+    {/* 9c */   "shy $%4.4x,x",         eWord},
+    {/* 9d */   "sta $%4.4x,x",         eWord},
+    {/* 9e */   "shx $%4.4x,y",         eWord},
+    {/* 9f */   "sha $%4.4x,y",         eWord},
 
-    {/* a0 */   "$%4.4x: ldy #$%2.2x",          eByte},
-    {/* a1 */   "$%4.4x: lda ($%2.2x,x)",       eByte},
-    {/* a2 */   "$%4.4x: ldx #$%2.2x",          eByte},
-    {/* a3 */   "$%4.4x: lax ($%2.2x,x)",       eByte},
-    {/* a4 */   "$%4.4x: ldy $%2.2x",           eByte},
-    {/* a5 */   "$%4.4x: lda $%2.2x",           eByte},
-    {/* a6 */   "$%4.4x: ldx $%2.2x",           eByte},
-    {/* a7 */   "$%4.4x: lax $%2.2x",           eByte},
-    {/* a8 */   "$%4.4x: tay",                  eImplied},
-    {/* a9 */   "$%4.4x: lda #$%2.2x",          eByte},
-    {/* aa */   "$%4.4x: tax",                  eImplied},
-    {/* ab */   "$%4.4x: lxa #$%2.2x",          eByte},
-    {/* ac */   "$%4.4x: ldy $%4.4x",           eWord},
-    {/* ad */   "$%4.4x: lda $%4.4x",           eWord},
-    {/* ae */   "$%4.4x: ldx $%4.4x",           eWord},
-    {/* af */   "$%4.4x: lax $%4.4x",           eWord},
+    {/* a0 */   "ldy #$%2.2x",          eByte},
+    {/* a1 */   "lda ($%2.2x,x)",       eByte},
+    {/* a2 */   "ldx #$%2.2x",          eByte},
+    {/* a3 */   "lax ($%2.2x,x)",       eByte},
+    {/* a4 */   "ldy $%2.2x",           eByte},
+    {/* a5 */   "lda $%2.2x",           eByte},
+    {/* a6 */   "ldx $%2.2x",           eByte},
+    {/* a7 */   "lax $%2.2x",           eByte},
+    {/* a8 */   "tay",                  eImplied},
+    {/* a9 */   "lda #$%2.2x",          eByte},
+    {/* aa */   "tax",                  eImplied},
+    {/* ab */   "lxa #$%2.2x",          eByte},
+    {/* ac */   "ldy $%4.4x",           eWord},
+    {/* ad */   "lda $%4.4x",           eWord},
+    {/* ae */   "ldx $%4.4x",           eWord},
+    {/* af */   "lax $%4.4x",           eWord},
 
-    {/* b0 */   "$%4.4x: bcs $%4.4x",           eRelative},
-    {/* b1 */   "$%4.4x: lda ($%2.2x),y",       eByte},
-    {/* b2 */   "$%4.4x: jam",                  eImplied},
-    {/* b3 */   "$%4.4x: lax ($%2.2x),y",       eByte},
-    {/* b4 */   "$%4.4x: ldy $%2.2x,x",         eByte},
-    {/* b5 */   "$%4.4x: lda $%2.2x,x",         eByte},
-    {/* b6 */   "$%4.4x: ldx $%2.2x,y",         eByte},
-    {/* b7 */   "$%4.4x: lax $%2.2x,y",         eByte},
-    {/* b8 */   "$%4.4x: clv",                  eImplied},
-    {/* b9 */   "$%4.4x: lda $%4.4x,y",         eWord},
-    {/* ba */   "$%4.4x: tsx",                  eImplied},
-    {/* bb */   "$%4.4x: las $%4.4x,y",         eWord},
-    {/* bc */   "$%4.4x: ldy $%4.4x,x",         eWord},
-    {/* bd */   "$%4.4x: lda $%4.4x,x",         eWord},
-    {/* be */   "$%4.4x: ldx $%4.4x,y",         eWord},
-    {/* bf */   "$%4.4x: lax $%4.4x,y",         eWord},
+    {/* b0 */   "bcs $%4.4x",           eRelative},
+    {/* b1 */   "lda ($%2.2x),y",       eByte},
+    {/* b2 */   "jam",                  eImplied},
+    {/* b3 */   "lax ($%2.2x),y",       eByte},
+    {/* b4 */   "ldy $%2.2x,x",         eByte},
+    {/* b5 */   "lda $%2.2x,x",         eByte},
+    {/* b6 */   "ldx $%2.2x,y",         eByte},
+    {/* b7 */   "lax $%2.2x,y",         eByte},
+    {/* b8 */   "clv",                  eImplied},
+    {/* b9 */   "lda $%4.4x,y",         eWord},
+    {/* ba */   "tsx",                  eImplied},
+    {/* bb */   "las $%4.4x,y",         eWord},
+    {/* bc */   "ldy $%4.4x,x",         eWord},
+    {/* bd */   "lda $%4.4x,x",         eWord},
+    {/* be */   "ldx $%4.4x,y",         eWord},
+    {/* bf */   "lax $%4.4x,y",         eWord},
 
-    {/* c0 */   "$%4.4x: cpy #$%2.2x",          eByte},
-    {/* c1 */   "$%4.4x: cmp ($%2.2x,x)",       eByte},
-    {/* c2 */   "$%4.4x: nop #$%2.2x",          eByte},
-    {/* c3 */   "$%4.4x: dcp ($%2.2x,x)",       eByte},
-    {/* c4 */   "$%4.4x: cpy $%2.2x",           eByte},
-    {/* c5 */   "$%4.4x: cmp $%2.2x",           eByte},
-    {/* c6 */   "$%4.4x: dec $%2.2x",           eByte},
-    {/* c7 */   "$%4.4x: dcp $%2.2x",           eByte},
-    {/* c8 */   "$%4.4x: iny",                  eImplied},
-    {/* c9 */   "$%4.4x: cmp #$%2.2x",          eByte},
-    {/* ca */   "$%4.4x: dex",                  eImplied},
-    {/* cb */   "$%4.4x: sbx #$%2.2x",          eByte},
-    {/* cc */   "$%4.4x: cpy $%4.4x",           eWord},
-    {/* cd */   "$%4.4x: cmp $%4.4x",           eWord},
-    {/* ce */   "$%4.4x: dec $%4.4x",           eWord},
-    {/* cf */   "$%4.4x: dcp $%4.4x",           eWord},
+    {/* c0 */   "cpy #$%2.2x",          eByte},
+    {/* c1 */   "cmp ($%2.2x,x)",       eByte},
+    {/* c2 */   "nop #$%2.2x",          eByte},
+    {/* c3 */   "dcp ($%2.2x,x)",       eByte},
+    {/* c4 */   "cpy $%2.2x",           eByte},
+    {/* c5 */   "cmp $%2.2x",           eByte},
+    {/* c6 */   "dec $%2.2x",           eByte},
+    {/* c7 */   "dcp $%2.2x",           eByte},
+    {/* c8 */   "iny",                  eImplied},
+    {/* c9 */   "cmp #$%2.2x",          eByte},
+    {/* ca */   "dex",                  eImplied},
+    {/* cb */   "sbx #$%2.2x",          eByte},
+    {/* cc */   "cpy $%4.4x",           eWord},
+    {/* cd */   "cmp $%4.4x",           eWord},
+    {/* ce */   "dec $%4.4x",           eWord},
+    {/* cf */   "dcp $%4.4x",           eWord},
 
-    {/* d0 */   "$%4.4x: bne $%4.4x",           eRelative},
-    {/* d1 */   "$%4.4x: cmp ($%2.2x),y",       eByte},
-    {/* d2 */   "$%4.4x: jam",                  eImplied},
-    {/* d3 */   "$%4.4x: dcp ($%2.2x),y",       eByte},
-    {/* d4 */   "$%4.4x: nop $%2.2x,x",         eByte},
-    {/* d5 */   "$%4.4x: cmp $%2.2x,x",         eByte},
-    {/* d6 */   "$%4.4x: dec $%2.2x,x",         eByte},
-    {/* d7 */   "$%4.4x: dcp $%2.2x,x",         eByte},
-    {/* d8 */   "$%4.4x: cld",                  eImplied},
-    {/* d9 */   "$%4.4x: cmp $%4.4x,y",         eWord},
-    {/* da */   "$%4.4x: nop",                  eImplied},
-    {/* db */   "$%4.4x: dcp $%4.4x,y",         eWord},
-    {/* dc */   "$%4.4x: nop $%4.4x,x",         eWord},
-    {/* dd */   "$%4.4x: cmp $%4.4x,x",         eWord},
-    {/* de */   "$%4.4x: dec $%4.4x,x",         eWord},
-    {/* df */   "$%4.4x: dcp $%4.4x,x",         eWord},
+    {/* d0 */   "bne $%4.4x",           eRelative},
+    {/* d1 */   "cmp ($%2.2x),y",       eByte},
+    {/* d2 */   "jam",                  eImplied},
+    {/* d3 */   "dcp ($%2.2x),y",       eByte},
+    {/* d4 */   "nop $%2.2x,x",         eByte},
+    {/* d5 */   "cmp $%2.2x,x",         eByte},
+    {/* d6 */   "dec $%2.2x,x",         eByte},
+    {/* d7 */   "dcp $%2.2x,x",         eByte},
+    {/* d8 */   "cld",                  eImplied},
+    {/* d9 */   "cmp $%4.4x,y",         eWord},
+    {/* da */   "nop",                  eImplied},
+    {/* db */   "dcp $%4.4x,y",         eWord},
+    {/* dc */   "nop $%4.4x,x",         eWord},
+    {/* dd */   "cmp $%4.4x,x",         eWord},
+    {/* de */   "dec $%4.4x,x",         eWord},
+    {/* df */   "dcp $%4.4x,x",         eWord},
 
-    {/* e0 */   "$%4.4x: cpx #$%2.2x",          eByte},
-    {/* e1 */   "$%4.4x: sbc ($%2.2x,x)",       eByte},
-    {/* e2 */   "$%4.4x: nop #$%2.2x",          eByte},
-    {/* e3 */   "$%4.4x: isc ($%2.2x,x)",       eByte},
-    {/* e4 */   "$%4.4x: cpx $%2.2x",           eByte},
-    {/* e5 */   "$%4.4x: sbc $%2.2x",           eByte},
-    {/* e6 */   "$%4.4x: inc $%2.2x",           eByte},
-    {/* e7 */   "$%4.4x: isc $%2.2x",           eByte},
-    {/* e8 */   "$%4.4x: inx",                  eImplied},
-    {/* e9 */   "$%4.4x: sbc #$%2.2x",          eByte},
-    {/* ea */   "$%4.4x: nop",                  eImplied},
-    {/* eb */   "$%4.4x: usbc #$%2.2x",         eByte},
-    {/* ec */   "$%4.4x: cpx $%4.4x",           eWord},
-    {/* ed */   "$%4.4x: sbc $%4.4x",           eWord},
-    {/* ee */   "$%4.4x: inc $%4.4x",           eWord},
-    {/* ef */   "$%4.4x: isc $%4.4x",           eWord},
+    {/* e0 */   "cpx #$%2.2x",          eByte},
+    {/* e1 */   "sbc ($%2.2x,x)",       eByte},
+    {/* e2 */   "nop #$%2.2x",          eByte},
+    {/* e3 */   "isc ($%2.2x,x)",       eByte},
+    {/* e4 */   "cpx $%2.2x",           eByte},
+    {/* e5 */   "sbc $%2.2x",           eByte},
+    {/* e6 */   "inc $%2.2x",           eByte},
+    {/* e7 */   "isc $%2.2x",           eByte},
+    {/* e8 */   "inx",                  eImplied},
+    {/* e9 */   "sbc #$%2.2x",          eByte},
+    {/* ea */   "nop",                  eImplied},
+    {/* eb */   "usbc #$%2.2x",         eByte},
+    {/* ec */   "cpx $%4.4x",           eWord},
+    {/* ed */   "sbc $%4.4x",           eWord},
+    {/* ee */   "inc $%4.4x",           eWord},
+    {/* ef */   "isc $%4.4x",           eWord},
 
-    {/* f0 */   "$%4.4x: beq $%4.4x",           eRelative},
-    {/* f1 */   "$%4.4x: sbc ($%2.2x),y",       eByte},
-    {/* f2 */   "$%4.4x: jam",                  eImplied},
-    {/* f3 */   "$%4.4x: isc ($%2.2x),y",       eByte},
-    {/* f4 */   "$%4.4x: nop $%2.2x,x",         eByte},
-    {/* f5 */   "$%4.4x: sbc $%2.2x,x",         eByte},
-    {/* f6 */   "$%4.4x: inc $%2.2x,x",         eByte},
-    {/* f7 */   "$%4.4x: isc $%2.2x,x",         eByte},
-    {/* f8 */   "$%4.4x: sed",                  eImplied},
-    {/* f9 */   "$%4.4x: sbc $%4.4x,y",         eWord},
-    {/* fa */   "$%4.4x: nop",                  eImplied},
-    {/* fb */   "$%4.4x: isc $%4.4x,y",         eWord},
-    {/* fc */   "$%4.4x: nop $%4.4x,x",         eWord},
-    {/* fd */   "$%4.4x: sbc $%4.4x,x",         eWord},
-    {/* fe */   "$%4.4x: inc $%4.4x,x",         eWord},
-    {/* ff */   "$%4.4x: isc $%4.4x,x",         eWord},
+    {/* f0 */   "beq $%4.4x",           eRelative},
+    {/* f1 */   "sbc ($%2.2x),y",       eByte},
+    {/* f2 */   "jam",                  eImplied},
+    {/* f3 */   "isc ($%2.2x),y",       eByte},
+    {/* f4 */   "nop $%2.2x,x",         eByte},
+    {/* f5 */   "sbc $%2.2x,x",         eByte},
+    {/* f6 */   "inc $%2.2x,x",         eByte},
+    {/* f7 */   "isc $%2.2x,x",         eByte},
+    {/* f8 */   "sed",                  eImplied},
+    {/* f9 */   "sbc $%4.4x,y",         eWord},
+    {/* fa */   "nop",                  eImplied},
+    {/* fb */   "isc $%4.4x,y",         eWord},
+    {/* fc */   "nop $%4.4x,x",         eWord},
+    {/* fd */   "sbc $%4.4x,x",         eWord},
+    {/* fe */   "inc $%4.4x,x",         eWord},
+    {/* ff */   "isc $%4.4x,x",         eWord},
 };
 
 
@@ -3323,6 +3323,64 @@ static void C6502_CheckInterrupt(C6502 *cpu)
 }
 
 
+static C6502Label *FindLabel(C6502 *cpu, C6502Word address)
+{
+    if (cpu->labels)
+    {
+    	int f = 0;
+
+	while(cpu->labels[f].label)
+	{
+	    if (cpu->labels[f].address == address)
+	    {
+	    	return cpu->labels + f;
+	    }
+
+	    f++;
+	}
+    }
+
+    return NULL;
+}
+
+
+static const void ReplaceNumber(char *output, size_t size, const char *format,
+				const char *label)
+{
+    size_t p = 0;
+    size_t len = strlen(label);
+
+    size--;
+
+    while(p < size && *format)
+    {
+    	if (*format == '$')
+	{
+	    while(*format && *format != 'x')
+	    {
+	    	format++;
+	    }
+
+	    if (*format)
+	    {
+	    	format++;
+	    }
+
+	    for(size_t f = 0; f < len && p < size; f++)
+	    {
+		output[p++] = *label++;
+	    }
+	}
+	else
+	{
+	    output[p++] = *format++;
+	}
+    }
+
+    output[p] = 0;
+}
+
+
 /* ---------------------------------------- INTERFACES
 */
 C6502     *C6502Init(C6502ReadMemory read_memory,
@@ -3345,8 +3403,14 @@ C6502     *C6502Init(C6502ReadMemory read_memory,
 	cpu->disread = read_for_disassem;
 
 	for(f = 0; f < e6502_NO_CALLBACK; f++)
+	{
 	    for(r = 0; r < MAX_PER_CALLBACK; r++)
+	    {
 		cpu->callback[f][r] = NULL;
+	    }
+	}
+
+	cpu->labels = NULL;
 
 	C6502Reset(cpu);
     }
@@ -3499,6 +3563,7 @@ const char *C6502Disassemble(C6502 *cpu, C6502Word *pc)
     C6502Byte byte;
     C6502Relative relative;
     C6502Word word;
+    C6502Label *label;
 
     old = *pc;
 
@@ -3514,26 +3579,57 @@ const char *C6502Disassemble(C6502 *cpu, C6502Word *pc)
 
         case eByte:
 	    byte = cpu->disread(cpu, (*pc)++);
-	    snprintf(output, sizeof output, op->format,
-	    		(unsigned)old, (unsigned)byte);
+
+	    label = FindLabel(cpu, byte);
+
+	    if (label)
+	    {
+	    	ReplaceNumber(output, sizeof output, op->format, label->label);
+	    }
+	    else
+	    {
+		snprintf(output, sizeof output, op->format, (unsigned)byte);
+	    }
+
             break;
 
         case eWord:
 	    word = cpu->disread(cpu, (*pc)++);
 	    word |= (C6502Word)cpu->disread(cpu, (*pc)++) << 8;
-	    snprintf(output, sizeof output, op->format,
-	    		(unsigned)old, (unsigned)word);
+
+	    label = FindLabel(cpu, word);
+
+	    if (label)
+	    {
+	    	ReplaceNumber(output, sizeof output, op->format, label->label);
+	    }
+	    else
+	    {
+		snprintf(output, sizeof output, op->format, (unsigned)word);
+	    }
+
             break;
 
         case eRelative:
 	    relative = (C6502Relative)cpu->disread(cpu, (*pc)++);
 	    word = *pc + relative;
-	    snprintf(output, sizeof output, op->format,
-			(unsigned)old, (unsigned)word);
+
+	    label = FindLabel(cpu, word);
+
+	    if (label)
+	    {
+	    	ReplaceNumber(output, sizeof output, op->format, label->label);
+	    }
+	    else
+	    {
+		snprintf(output, sizeof output, op->format, (unsigned)word);
+	    }
+
             break;
     }
 
-    snprintf(cpu->disassem, sizeof cpu->disassem, "%-40s;", output);
+    snprintf(cpu->disassem, sizeof cpu->disassem, "$%4.4x: %-34s;",
+    							(unsigned)old, output);
 
     new = *pc;
 

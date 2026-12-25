@@ -335,7 +335,7 @@ static void DoHelp(int no, const char *arg[])
     Log("i file         - load intel HEX format file\n");
     Log("d [addr [len]] - disassemble from addr for len bytes\n");
     Log("x [addr [len]] - dump from addr for len bytes\n");
-    Log("D file         - set disassembly labels\n");
+    Log("D [file]       - show/set disassembly labels\n");
     Log("p [addr]       - Set PC to addr [pop PC from stack]\n");
     Log("s              - Single step from current PC\n");
     Log("n              - Step over current instruction (ie. don't step into JSR)\n");
@@ -615,10 +615,14 @@ static void DoLabel(int no, const char *arg[])
 	return;
     }
 
-    for(f=0;label && label[f].label;f++)
-    	free((void *)label[f].label);
+    if (label)
+    {
+	for(f=0;label && label[f].label;f++)
+	    free((void *)label[f].label);
 
-    free(label);
+	free(label);
+    }
+
     label=NULL;
     f=0;
 

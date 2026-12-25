@@ -2125,7 +2125,7 @@ static void ROR_ZPX(C6502 *cpu)
 
 static void RTI(C6502 *cpu)
 {
-    cpu->P = POP(cpu) & ~(e6502_Break | e6502_Flag5);
+    cpu->P = POP(cpu) & ~e6502_Break | e6502_Flag5;
     cpu->PC = (C6502Word)POP(cpu);
     cpu->PC += (C6502Word)POP(cpu)<<8;
     TSTATE(cpu,6);

@@ -999,8 +999,9 @@ static int IntCheck(C6502 *cpu, C6502Val v)
 	    }
 	    else
 	    {
-	    	Log("FAILED - $%04X (A=%02X X=%02X Y=%02X S=%02X P=%02X)\n",
-		       state.PC, state.A, state.X, state.Y, state.S, state.P);
+	    	Log("FAILED - $%04X (A=%02X X=%02X Y=%02X S=%02X P=%s %02X)\n",
+		       state.PC, state.A, state.X, state.Y,
+		       state.S, FlagString(state.P), state.P);
 		stop = TRUE;
 	    }
 	}

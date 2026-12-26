@@ -2390,6 +2390,7 @@ static void TAY(C6502 *cpu)
 static void TSX(C6502 *cpu)
 {
     cpu->X = cpu->S;
+    SETSZ(cpu, cpu->X);
     TSTATE(cpu,2);
 }
 

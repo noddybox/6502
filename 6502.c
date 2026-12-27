@@ -659,11 +659,13 @@ static C6502Byte	zs_table[256];
     do									\
     {									\
 	C6502Word w;							\
+	int r;								\
 									\
 	w=(C6502Word)cpu->A-(C6502Word)val-(CARRY(cpu)^1);		\
 									\
 	SETSZ(cpu, w&0xff);						\
-	SET_V(cpu, !((cpu->A^w)&0x80)&&((cpu->A^val)&0x80));		\
+	r = (C6502Relative)cpu->A - (C6502Relative)(val);		\
+	SET_V(cpu, r < -128 || r > 127);				\
 									\
 	if (cpu->P & e6502_Decimal)					\
 	{								\

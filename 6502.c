@@ -862,12 +862,20 @@ static C6502Byte	zs_table[256];
 */
 static C6502Word GET_ZPX(C6502 *cpu)
 {
-    return (C6502Word)(FETCHB(cpu) + cpu->X);
+    C6502Word addr;
+
+    addr = FETCHB(cpu) + cpu->X;
+
+    return addr & 0xff;
 }
 
 static C6502Word GET_ZPY(C6502 *cpu)
 {
-    return (C6502Word)(FETCHB(cpu) + cpu->Y);
+    C6502Word addr;
+
+    addr = FETCHB(cpu) + cpu->Y;
+
+    return addr & 0xff;
 }
 
 static C6502Word GET_ABX(C6502 *cpu)

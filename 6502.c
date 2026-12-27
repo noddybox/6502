@@ -499,11 +499,13 @@ static C6502Byte	zs_table[256];
 	else								\
 	{								\
 	    C6502Word w;						\
+	    int r;							\
 									\
 	    w=(C6502Word)cpu->A+(C6502Word)val+CARRY(cpu);		\
 									\
 	    SETSZ(cpu, w&0xff);						\
-	    SET_V(cpu, !((cpu->A^val)&0x80)&&((cpu->A^w)&0x80));	\
+	    r = (C6502Relative)cpu->A + (C6502Relative)(val);		\
+	    SET_V(cpu, r < -128 || r > 127);				\
 	    SET_C(cpu, w&0x100);					\
 									\
 	    cpu->A=(C6502Byte)w;					\

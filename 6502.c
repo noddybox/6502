@@ -2000,26 +2000,26 @@ static void ORA_ZPX(C6502 *cpu)
 static void PHA(C6502 *cpu)
 {
     PUSH(cpu, cpu->A);
-    TSTATE(cpu,3);
+    TSTATE(cpu, 4);
 }
 
 static void PHP(C6502 *cpu)
 {
     PUSH(cpu, cpu->P | e6502_Break);
-    TSTATE(cpu,3);
+    TSTATE(cpu, 4);
 }
 
 static void PLA(C6502 *cpu)
 {
     cpu->A = POP(cpu);
     SETSZ(cpu, cpu->A);
-    TSTATE(cpu,3);
+    TSTATE(cpu, 4);
 }
 
 static void PLP(C6502 *cpu)
 {
     cpu->P = POP(cpu) & ~e6502_Break | e6502_Flag5;
-    TSTATE(cpu,3);
+    TSTATE(cpu, 4);
 }
 
 static void ROL_ABS(C6502 *cpu)

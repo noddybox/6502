@@ -10,3 +10,8 @@ If you make in this directory, it will make `emma`, a testbed for the processor.
 It includes the the functional tests and listing from
 [Klaus Dormann's tests](https://github.com/Klaus2m5/6502_65C02_functional_tests)
 which can be trapped in EMMA.
+
+# Using
+
+Simply add `6502.c` and `6502.h` to your project.  All other files in the
+repository are just for testing the CPU.

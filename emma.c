@@ -196,7 +196,7 @@ static const int ToHex(char c)
 static const char *FlagString(C6502Byte flag)
 {
     static char s[]="76543210";
-    static char c[]="NO5BDIZC";
+    static char c[]="NV5BDIZC";
     int f;
 
     for(f=0;f<8;f++)

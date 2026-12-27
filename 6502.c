@@ -419,11 +419,11 @@ static C6502Byte	zs_table[256];
 			{						\
 			    if (con)					\
 			    {						\
-			    	CLR(cpu->P, e6502_Overflow);		\
+			    	SET(cpu->P, e6502_Overflow);		\
 			    }						\
 			    else					\
 			    {						\
-			    	SET(cpu->P, e6502_Overflow);		\
+			    	CLR(cpu->P, e6502_Overflow);		\
 			    }						\
 			} while(0)
 
@@ -504,7 +504,7 @@ static C6502Byte	zs_table[256];
 	    w=(C6502Word)cpu->A+(C6502Word)val+CARRY(cpu);		\
 									\
 	    SETSZ(cpu, w&0xff);						\
-	    r = (C6502Relative)cpu->A + (C6502Relative)(val);		\
+	    r = (C6502Relative)cpu->A + (C6502Relative)val + CARRY(cpu);\
 	    SET_V(cpu, r < -128 || r > 127);				\
 	    SET_C(cpu, w&0x100);					\
 									\
@@ -658,18 +658,19 @@ static C6502Byte	zs_table[256];
 #define SBCMACRO(cpu,val)						\
     do									\
     {									\
+	C6502Byte carry = CARRY(cpu) ^ 1;				\
 	C6502Word w;							\
 	int r;								\
 									\
-	w=(C6502Word)cpu->A-(C6502Word)val-(CARRY(cpu)^1);		\
+	w=(C6502Word)cpu->A-(C6502Word)val-carry;			\
 									\
 	SETSZ(cpu, w&0xff);						\
-	r = (C6502Relative)cpu->A - (C6502Relative)(val);		\
+	r = (C6502Relative)cpu->A - (C6502Relative)(val) - carry;	\
 	SET_V(cpu, r < -128 || r > 127);				\
 									\
 	if (cpu->P & e6502_Decimal)					\
 	{								\
-	    if (((cpu->A&0x0f)-(CARRY(cpu)^1))<(val&0x0f))		\
+	    if (((cpu->A&0x0f)-carry)<(val&0x0f))			\
 		w-=6;							\
 									\
 	    if (w>0x99)							\

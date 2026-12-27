@@ -215,7 +215,7 @@ static void DisplayState(void)
 
     C6502GetState(cpu, &state);
 
-    Log("A=%2.2x  P=%s ", state.A, FlagString(state.P));
+    Log("A=%2.2x  P=%s (%2.2x) ", state.A, FlagString(state.P), state.P);
     Log("X=%2.2x  Y=%2.2x  S=%2.2x\n",state.X, state.Y, state.S);
     Log("%s\n",Disassemble(&state.PC));
 }

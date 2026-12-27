@@ -531,8 +531,7 @@ static C6502Byte	zs_table[256];
 #define BITMACRO(cpu,val)						\
     do									\
     {									\
-	SET_S(cpu, val);						\
-	SET_V(cpu, val&0x40);						\
+	cpu->P = (cpu->P & 0x3f) | ((val) & 0xc0);			\
 	SET_Z(cpu, cpu->A&val);						\
     } while(0)
 

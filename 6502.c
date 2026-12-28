@@ -3567,7 +3567,7 @@ void C6502SetLabels(C6502 *cpu, C6502Label labels[])
 }
 
 
-const char *C6502Disassemble(C6502 *cpu, C6502Word *pc)
+const char *C6502Disassemble(C6502 *cpu, C6502Word *pc, int include_address)
 {
     char output[80];
     DisassemblyOpcode *op;
@@ -3642,8 +3642,15 @@ const char *C6502Disassemble(C6502 *cpu, C6502Word *pc)
             break;
     }
 
-    snprintf(cpu->disassem, sizeof cpu->disassem, "$%4.4x: %-34s;",
+    if (include_address)
+    {
+	snprintf(cpu->disassem, sizeof cpu->disassem, "$%4.4x: %-34s;",
     							(unsigned)old, output);
+    }
+    else
+    {
+	snprintf(cpu->disassem, sizeof cpu->disassem, "%-34s;", output);
+    }
 
     new = *pc;
 

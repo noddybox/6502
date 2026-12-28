@@ -230,8 +230,12 @@ void		C6502SetLabels(C6502 *cpu, C6502Label labels[]);
    addr is updated on exit with the next opcode to disassemble.
    The return is internal static storage for each CPU instance and overwritten
    on a subsequent call.
+   If include_address is TRUE then the address of the opcode is included in the
+   output.
 */
-const char	*C6502Disassemble(C6502 *cpu, C6502Word *addr);
+const char	*C6502Disassemble(C6502 *cpu,
+				  C6502Word *addr,
+				  int include_address);
 
 /* Get and set the state of the processor.
 */

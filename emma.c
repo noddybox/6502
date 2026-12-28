@@ -309,7 +309,7 @@ static C6502Word Address(const char *p)
 
 static const char *Disassemble(C6502Word *addr)
 {
-    return C6502Disassemble(cpu,addr);
+    return C6502Disassemble(cpu, addr, TRUE);
 }
 
 
@@ -673,7 +673,7 @@ static void DoStepOver(int no, const char *arg[])
 
     next = C6502PC(cpu);
 
-    C6502Disassemble(cpu, &next);
+    C6502Disassemble(cpu, &next, TRUE);
 
     while (!stop && C6502PC(cpu) != next)
     {
